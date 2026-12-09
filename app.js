@@ -1,4 +1,4 @@
-const APPV='2.2';
+const APPV='2.3';
 /* Final MBBS Study Log — offline app. Everything is stored on this device. */
 {
 const $=s=>document.querySelector(s);
@@ -15,6 +15,7 @@ const size=b=>b>=1073741824?(b/1073741824).toFixed(2)+' GB':b>=MB?(b/MB).toFixed
 const CAP=window.Capacitor;
 const NATIVE=!!(CAP&&CAP.isNativePlatform&&CAP.isNativePlatform());
 const plug=n=>NATIVE?((CAP.Plugins&&CAP.Plugins[n])||(CAP.registerPlugin&&CAP.registerPlugin(n))):null;
+const READER=new URLSearchParams(location.search).has('reader');
 const STANDALONE=NATIVE||matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 
 let SUBJ=[],ORD=[],CH=[],QS=[],QK=new Map();
@@ -40,14 +41,14 @@ async function iput(st,k,v){const d=await idb();return new Promise((res,rej)=>{c
 async function idel(st,k){try{const d=await idb();await new Promise(res=>{const t=d.transaction(st,'readwrite');t.objectStore(st).delete(k);t.oncomplete=res;t.onerror=res})}catch(e){}}
 
 /* ---------- state ---------- */
-const blank=()=>({p:{},v:{},c:{},f:{},a:{},hl:{},bm:{},set:{uni:2,rt:'20:00',th:0,rem:0}});
+const blank=()=>({p:{},v:{},c:{},f:{},a:{},hl:{},bm:{},n:{},m:{},bx:{},set:{uni:2,rt:'20:00',th:0,rem:0}});
 let S=blank();
 const ui={v:'today',sub:0,uni:2,typ:0,st:0,sort:0,q:'',open:new Set(),lim:200,psub:0,puni:2};
 let saveT=null,persisted=null;
-function save(){clearTimeout(saveT);saveT=setTimeout(()=>{iput('kv','state',S).catch(()=>toast('Could not save — storage is full'));try{localStorage.setItem('mbbsState',JSON.stringify({...S,f:{}}))}catch(e){}},250);}
+function save(){if(READER){try{parent.__mbbs.save()}catch(e){}return}clearTimeout(saveT);saveT=setTimeout(()=>{iput('kv','state',S).catch(()=>toast('Could not save — storage is full'));try{localStorage.setItem('mbbsState',JSON.stringify({...S,f:{}}))}catch(e){}},250);}
 async function loadState(){let x=null;try{x=await iget('kv','state')}catch(e){}
  if(!x){try{x=JSON.parse(localStorage.getItem('mbbsState')||'null')}catch(e){}}
- if(x&&x.p)S={...blank(),...x,set:{...blank().set,...(x.set||{})}};ui.uni=S.set.uni??2;}
+ if(x&&x.p)S={...blank(),...x,set:{...blank().set,...(x.set||{})}};if(READER){try{S=parent.__mbbs.S()}catch(e){}}ui.uni=S.set.uni??2;}
 
 /* ---------- book storage: private app folder (OPFS) with IndexedDB fallback ---------- */
 async function bookDir(){const root=await navigator.storage.getDirectory();return root.getDirectoryHandle('books',{create:true})}
@@ -244,7 +245,7 @@ function installCard(){if(STANDALONE)return'';const ios=/iPad|iPhone|iPod/.test(
 function vToday(){const t=today(),r=dayStats(t),u=ui.uni,due=dueList().length,sum=k=>r.reduce((a,o)=>a+o[k],0);
  const tot=SUBJ.map(()=>({l:0,s:0,dl:0,ds:0})),seen=new Set();
  for(const q of allQ()){if(!inUni(q,u)||seen.has(q.k))continue;seen.add(q.k);const o=tot[q.s];if(q.t){o.s++;if(S.p[q.k])o.ds++}else{o.l++;if(S.p[q.k])o.dl++}}
- return `<div class="tot"><div><b>${sum('l')}</b><span>Long questions today</span></div><div><b>${sum('s')}</b><span>Short notes today</span></div>
+ return `${backupCard()}<div class="tg">${examCard()}${pomCard()}</div><div class="tot"><div><b>${sum('l')}</b><span>Long questions today</span></div><div><b>${sum('s')}</b><span>Short notes today</span></div>
  <div><b>${sum('v')}</b><span>Videos today</span></div><div><b>${sum('r')}</b><span>Revisions today${due?` · <span style="color:var(--hot)">${due} due</span>`:''}</span></div></div>
  <div class="ctrl"><span class="small muted">Coverage from</span>${seg('uni',['MKCG','SCB','Both'],u)}</div>
  <div class="reg">${ORD.map(i=>{const n=SUBJ[i],o=tot[i],a=r[i],all=o.l+o.s,pl=all?o.dl/all*100:0,ps=all?o.ds/all*100:0;
@@ -260,13 +261,14 @@ function remind(){return `<div class="card"><h2>Daily revision reminder</h2><p c
 function vPal(){const cur=thIdx();return `<div class="card" id="colours"><h2>App colours</h2><div class="pal">${THEMES.map((t,i)=>`<button data-th="${i}" class="${cur===i?'on':''}" aria-pressed="${cur===i}"><div class="sw"><i style="background:${t[1].hd}"></i><b style="background:${t[1].hot}"></b></div><span>${t[0]}</span></button>`).join('')}</div></div>`}
 
 function filtered(){const u=ui.uni,s=ui.sub,t=ui.typ,qq=ui.q.trim().toLowerCase();
- return allQ().filter(q=>q.s===s&&q.t===t&&inUni(q,u)&&(!ui.st||(ui.st===1?!S.p[q.k]:!!S.p[q.k]))&&(!qq||q.x.toLowerCase().includes(qq)));}
+ return allQ().filter(q=>q.s===s&&q.t===t&&inUni(q,u)&&(!ui.st||(ui.st===1?!S.p[q.k]:ui.st===2?!!S.p[q.k]:yrs(q).length>=3))&&(!qq||q.x.toLowerCase().includes(qq)));}
 function qRow(q){const p=S.p[q.k],y=yrs(q),t=today();
  return `<div class="q ${p?'done':''} ${V.k===q.k?'sel':''}"><input type="checkbox" data-k="${esc(q.k)}" ${p?'checked':''} aria-label="Studied"><button class="t" data-open="${esc(q.k)}">${esc(q.x)}</button>
  <div class="meta">${y.length>1?`<span class="tag rep">Asked ${y.length}×</span>`:''}${y.length?`<span>${esc(y.join(', '))}</span>`:''}
  ${q.own?'<span class="tag">My question</span>':UNI.filter((_,i)=>q.ch[i]>=0).map(x=>`<span class="tag">${x}</span>`).join('')}
  ${S.a[q.k]?'<span class="tag rep">Answer saved</span>':''}
- ${p?(p.m?'<span class="tag rep">Mastered</span>':`<span class="${p.due<=t?'tag due':''}">Studied ${nice(p.d)} · revise ${p.due<=t?'today':nice(p.due)}</span>`):''}</div></div>`;}
+ ${p?(p.m?'<span class="tag rep">Mastered</span>':`<span class="${p.due<=t?'tag due':''}">Studied ${nice(p.d)} · revise ${p.due<=t?'today':nice(p.due)}</span>`):''}<button class="tag nbt ${S.n[q.k]?'has':''}" data-note="${esc(q.k)}">${S.n[q.k]?'✎ Note':'+ Note'}</button></div>
+ ${ui.nk===q.k?`<div class="qnote"><textarea data-nt="${esc(q.k)}" rows="5" placeholder="Your own note for this question: key points, mnemonics, page numbers…">${esc(noteOf(q.k))}</textarea><div class="ctrl" style="margin:6px 0 0"><button class="btn sm pri" data-ndone="1">Done</button><span class="small muted">Saved as you type</span></div></div>`:S.n[q.k]?`<button class="npv" data-note="${esc(q.k)}">${esc(noteOf(q.k).slice(0,220))}${noteOf(q.k).length>220?'…':''}</button>`:''}</div>`;}
 function fixTyp(){if(!allQ().some(q=>q.s===ui.sub&&q.t===ui.typ))ui.typ=ui.typ?0:1}
 function vQuestions(){const list=filtered(),u=ui.uni,all=allQ().filter(q=>q.s===ui.sub&&q.t===ui.typ&&inUni(q,u)),done=all.filter(q=>S.p[q.k]).length,nf=filesFor(ui.sub).length;
  let body='';
@@ -278,9 +280,10 @@ function vQuestions(){const list=filtered(),u=ui.uni,all=allQ().filter(q=>q.s===
    return `<details class="ch" data-ci="${ci}" ${op?'open':''}><summary>${esc(nm)}${u===2&&un?` <span class="tag">${un}</span>`:''}<span class="ct">${d}/${qs.length}</span></summary>${op?qs.map(qRow).join(''):''}</details>`}).join('');}
  return `<div class="subs">${ORD.map(i=>`<button data-sub="${i}" class="${i===ui.sub?'on':''}">${esc(SUBJ[i])}</button>`).join('')}</div>
  <div class="ctrl">${seg('typ',['Long questions','Short notes'],ui.typ)}${seg('uni',['MKCG','SCB','Both'],u)}</div>
- <div class="ctrl">${seg('st',['All','To study','Studied'],ui.st)}${seg('sort',['By chapter','Most asked'],ui.sort)}<input type="search" id="qs" placeholder="Search questions" value="${esc(ui.q)}" style="flex:1 1 200px"></div>
+ <div class="ctrl">${seg('st',['All','To study','Studied','Asked 3+ times'],ui.st)}${seg('sort',['By chapter','Most asked'],ui.sort)}<input type="search" id="qs" placeholder="Search questions" value="${esc(ui.q)}" style="flex:1 1 200px"></div>
  <p class="small muted" style="margin:2px 0 12px">${esc(SUBJ[ui.sub])}: <b style="color:var(--ink)">${done} of ${all.length}</b> studied. Tap a question to open its answer${nf?` in your ${nf} ${esc(SUBJ[ui.sub])} book${nf>1?'s':''}`:` — <a href="#books" data-psub="${ui.sub}">add a ${esc(SUBJ[ui.sub])} book</a> first`}; tick the box when studied.</p>
  ${body}
+ ${notesCard()}
  <div class="card" style="margin-top:16px"><h2>Add a question</h2><form id="addf" class="ctrl"><select id="addt" aria-label="Type"><option value="0">Long question</option><option value="1" ${ui.typ?'selected':''}>Short note</option></select>
  <input type="text" id="addx" placeholder="Question text" required style="flex:1 1 240px"><button class="btn pri">Add</button></form></div>`;}
 
@@ -435,7 +438,7 @@ $('#bov').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
  addEventListener('resize',()=>{if(BD.open)fitWidth()});}
 for(const g of ['gesturestart','gesturechange'])bed.addEventListener(g,e=>e.preventDefault());
 async function allBoards(){const o={};for(let i=0;i<SUBJ.length;i++){const b=await boardOf(i);if(b.pages.some(p=>p.st.length))o[i]=b}return o}
-function openBookAt(id,pg){Object.assign(V,{k:null,c:[],ci:0,tk:[],searched:true,n:0});V.tok++;$('#vq').textContent=(S.f[id]||{}).n||'';showV();vSrc();showPage(id,pg);}
+function openBookAt(id,pg,tk){Object.assign(V,{k:null,c:[],ci:0,tk:tk||[],searched:true,n:0});V.tok++;$('#vq').textContent=(S.f[id]||{}).n||'';showV();vSrc();vActs();showPage(id,pg,tk&&tk.length?1:0);}
 function vBookmarks(){const all=Object.entries(S.bm);if(!all.length)return'';const f=ui.bmf??-1;
  const list=all.filter(([k,b])=>f<0||b.c===f).sort((a,b)=>b[1].t-a[1].t);
  return `<div class="card" style="margin-bottom:16px"><h2 style="margin-top:0">Bookmarks</h2>
@@ -445,7 +448,7 @@ function vBooks(){const groups=ORD.map(i=>[i,filesFor(i)]).filter(g=>g[1].length
  const used=Object.values(S.f).reduce((a,f)=>a+(f.sz||0),0),free=est&&est.quota?Math.max(0,est.quota-(est.usage||0)):null;
  const cell=(i,u)=>{const fs=filesFor(i).filter(([id,f])=>f.u===u),sz=fs.reduce((a,[id,f])=>a+(f.sz||0),0),busy=[...jobs.entries()].filter(([id,j])=>j.s===i&&j.u===u);
   return `<button data-slot="${i}:${u}">${fs.length?`${fs.length} · ${size(sz)} <span class="muted">+ Add</span>`:busy.length?'':'<span class="muted">+ Add</span>'}${busy.map(([id,j])=>`<div class="small muted" data-jm="${id}">${esc(j.short||'')}</div>`).join('')}</button>`};
- return vBookmarks()+`<h2>Your books</h2><p class="small muted" style="margin:-4px 0 14px">Add answer books and notes (PDF) for each subject and university. They are kept inside this app on this device and work without internet. Tap a question and the app opens the best-matching page.</p>
+ return bookSearchCard()+vBookmarks()+`<h2>Your books</h2><p class="small muted" style="margin:-4px 0 14px">Add answer books and notes (PDF) for each subject and university. They are kept inside this app on this device and work without internet. Tap a question and the app opens the best-matching page.</p>
  <div class="card"><div class="ctrl"><label class="small" for="psub">Subject</label><select id="psub">${ORD.map(i=>`<option value="${i}" ${i===ui.psub?'selected':''}>${esc(SUBJ[i])}</option>`).join('')}</select>${seg('puni',UNI3,ui.puni)}</div>
  <button class="drop" id="pfbtn" style="display:block;width:100%;cursor:pointer;font:inherit;color:inherit">
  <b>Add PDF books</b><div class="small muted">for ${esc(SUBJ[ui.psub])} · ${UNI3[ui.puni]}. Choose one or many; up to 2 GB each or more, as long as the device has space.</div></button>
@@ -506,11 +509,11 @@ function vLog(){const t=today(),days=[];for(let i=0;i<14;i++)days.push(addD(t,-i
  for(const a of Object.values(S.v))a.forEach((n,i)=>{if(all[i])all[i].v+=n||0});
  const cell=o=>o.l||o.s||o.v?`${o.l} · ${o.s} · ${o.v}`:'–';
  return `<h2>Last 14 days</h2><p class="small muted" style="margin:-4px 0 10px">Each cell: long questions · short notes · videos.</p>
- <div class="scroll card" style="padding:6px"><table><thead><tr><th>Date</th>${ORD.map(i=>`<th>${esc(SUBJ[i])}</th>`).join('')}<th>Revised</th></tr></thead><tbody>
- ${days.map(d=>{const r=dayStats(d);return `<tr><td>${nice(d)}</td>${ORD.map(i=>`<td>${cell(r[i])}</td>`).join('')}<td>${r.reduce((a,o)=>a+o.r,0)}</td></tr>`}).join('')}</tbody></table></div>
- <h2 style="margin-top:24px">All time</h2><div class="scroll card" style="padding:6px"><table><thead><tr><th>Subject</th><th>Long Q</th><th>Short notes</th><th>Videos</th></tr></thead><tbody>
- ${ORD.map(i=>`<tr><td>${esc(SUBJ[i])}</td><td>${all[i].l}</td><td>${all[i].s}</td><td>${all[i].v}</td></tr>`).join('')}</tbody></table></div>
- <div class="card" style="margin-top:18px"><h2>Backup and move to another device</h2><p class="small" style="margin:0 0 10px">Everything stays on this device. To move your ticks, revisions, saved answer pages and video counts to your phone or iPad, save a backup file here and open it in the app on the other device. Books are not inside the backup — add them on each device.</p>
+ <div class="scroll card" style="padding:6px"><table><thead><tr><th>Date</th>${ORD.map(i=>`<th>${esc(SUBJ[i])}</th>`).join('')}<th>Revised</th><th>Focus min</th></tr></thead><tbody>
+ ${days.map(d=>{const r=dayStats(d);return `<tr><td>${nice(d)}</td>${ORD.map(i=>`<td>${cell(r[i])}</td>`).join('')}<td>${r.reduce((a,o)=>a+o.r,0)}</td><td>${Math.round(minsOn(d))||'–'}</td></tr>`}).join('')}</tbody></table></div>
+ <h2 style="margin-top:24px">All time</h2><div class="scroll card" style="padding:6px"><table><thead><tr><th>Subject</th><th>Long Q</th><th>Short notes</th><th>Videos</th><th>Focus min</th></tr></thead><tbody>
+ ${ORD.map(i=>`<tr><td>${esc(SUBJ[i])}</td><td>${all[i].l}</td><td>${all[i].s}</td><td>${all[i].v}</td><td>${Math.round(Object.values(S.m).reduce((a,m)=>a+(m[i]||0),0))}</td></tr>`).join('')}</tbody></table></div>
+ <div class="card" style="margin-top:18px"><h2>Backup and move to another device</h2><p class="small" style="margin:0 0 10px">Everything stays on this device. To keep your progress safe, or move it to your phone or iPad, save a backup file here and open it in the app on the other device. It holds your ticks, revisions, saved answer pages, video counts, notes, highlights, bookmarks, focus minutes, notebooks and your writing and added pages in books. Books themselves are not inside the backup — add them on each device.${S.set.lb?` Last backup: ${nice(S.set.lb)}.`:''}</p>
  <div class="ctrl"><button class="btn pri" id="bexp">Save backup file</button><button class="btn" id="bimp">Open backup file</button><span class="small muted" id="bm"></span></div></div>
  <p class="small muted" style="text-align:center;margin:22px 0 8px">MBBS Log version ${APPV}</p>`;}
 
@@ -527,8 +530,9 @@ const vOn=()=>$('#vw').classList.contains('on');
 function vMode(){const w=$('#vw');w.classList.toggle('full',V.full);w.classList.toggle('two',V.two);document.body.classList.toggle('split',vOn()&&wide()&&!V.full)}
 const cvW=()=>{const w=$('#vpage').clientWidth-24;return Math.max(150,V.two?(w-10)/2:w)};
 function showV(){$('#vw').classList.add('on');$('#vw').classList.remove('min');vMode();}
-function closeV(quiet){if(!vOn())return;HL.on=false;HL.menu=false;$('#vpage').classList.remove('hlon');vTools();$('#vw').classList.remove('on');document.body.classList.remove('split');V.k=null;V.f=null;V.tok++;if(!quiet&&QS.length)render();}
+function closeV(quiet){if(!vOn())return;if(READER){try{parent.postMessage({mbbs:'closeSplit'},'*')}catch(e){}return}if(V.dual)splitOn(false);HL.on=false;HL.menu=false;HL.pm=false;WR.on=false;$('#vpage').classList.remove('hlon','wron');$('#vnote').classList.remove('on');vTools();$('#vw').classList.remove('on');document.body.classList.remove('split');V.k=null;V.f=null;V.tok++;if(!quiet&&QS.length)render();}
 $('#vx').onclick=()=>closeV();
+$('#vnt').addEventListener('input',e=>{if(V.k){setNote(V.k,e.target.value);const b=$('#vnb');if(b)b.classList.toggle('has',!!e.target.value.trim())}});
 function vMsg(h){cvReset();$('#vpage').innerHTML=`<div class="vmsg">${h}</div>`}
 function vActs(){if(!vOn())return;const b=$('#vbar'),k=V.k,p=k&&S.p[k],t=today(),sv=k&&S.a[k]&&V.f&&S.a[k].f===V.f&&S.a[k].pg===V.pg;
  const two='<svg viewBox="0 0 24 24"><path d="M3 5h8v14H3zM13 5h8v14h-8z"/></svg>',full=V.full?'<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
@@ -536,10 +540,11 @@ function vActs(){if(!vOn())return;const b=$('#vbar'),k=V.k,p=k&&S.p[k],t=today()
  <button class="ic" id="vzo" aria-label="Zoom out">−</button><button class="ic" id="vzi" aria-label="Zoom in">+</button>
  <button class="ic ${HL.on?'act':''}" id="vhl" aria-label="Highlighter" title="Highlighter"><svg viewBox="0 0 24 24"><path d="M15 4l5 5-9 9H6v-5z M4 21h8"/></svg></button>
  <button class="ic ${S.bm[mkey(V.f,V.pg)]?'act':''}" id="vbmk" aria-label="Bookmark" title="Bookmark this page"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
- <button class="ic ${V.two?'act':''}" id="vtwo" aria-label="Two pages side by side" title="Two pages side by side">${two}</button><button class="ic wonly" id="vfull" aria-label="${V.full?'Exit full screen':'Full screen'}" title="${V.full?'Exit full screen':'Full screen'}">${full}</button>`:'')+'<span class="sp"></span>'+
+ <button class="ic ${WR.on?'act':''}" id="vwr" aria-label="Write with Pencil" title="Write on the page"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/></svg></button><button class="ic ${HL.pm?'act':''}" id="vpgm" aria-label="Add or hide pages" title="Add a blank or picture page, or hide this page"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM12 10v7M8.5 13.5h7"/></svg></button>${READER?'':`<button class="ic ${V.dual?'act':''}" id="vsplit" aria-label="Split screen" title="Open a second book or page beside this one"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM12 4v16"/></svg></button>`}${V.k?`<button class="ic ${$('#vnote').classList.contains('on')?'act':''} ${noteOf(V.k)?'has':''}" id="vnb" aria-label="My note" title="My note for this question"><svg viewBox="0 0 24 24"><path d="M5 4h14v12l-4 4H5zM15 20v-4h4M8 9h8M8 13h5"/></svg></button>`:''}<button class="ic ${V.two?'act':''}" id="vtwo" aria-label="Two pages side by side" title="Two pages side by side">${two}</button><button class="ic wonly" id="vfull" aria-label="${V.full?'Exit full screen':'Full screen'}" title="${V.full?'Exit full screen':'Full screen'}">${full}</button>`:'')+'<span class="sp"></span>'+
  (k&&V.f?`<button class="btn sm ${sv?'':'pri'}" id="vsave">${sv?'Saved as answer':'Save this page'}</button>`:'')+
  (k?(p?(p.due&&p.due<=t?`<button class="btn sm pri" data-rv="${esc(k)}" data-ok="1">Revised</button><button class="btn sm" data-rv="${esc(k)}" data-ok="0">Forgot</button>`:`<span class="small muted">${p.m?'Mastered':'Revise '+nice(p.due)}</span>`):`<button class="btn sm" id="vmark">Mark studied</button>`):'');}
 function vSrc(){const s=$('#vsrc');
+ if(READER&&!V.k){s.innerHTML=`<span class="lbl">Book:</span><select id="rbk" aria-label="Book">${ORD.map(i=>{const fs=filesFor(i);return fs.length?`<optgroup label="${esc(SUBJ[i])}">${fs.map(([id,f])=>`<option value="${esc(id)}" ${id===V.f?'selected':''}>${esc(f.n)}</option>`).join('')}</optgroup>`:''}).join('')}</select>`;return}
  const many=new Set(V.c.map(c=>c.f)).size>1;s.innerHTML=V.c.length?'<span class="lbl">Matches:</span>'+V.c.map((c,i)=>`<button data-ci="${i}" class="${i===V.ci?'on':''}">p.${c.pg} · ${c.saved?'Saved':c.vi?'From book index':c.toc?'Index page':c.ex?'Exact question':i===0?'Best match':'Also mentions'}${many?' · '+esc((S.f[c.f]||{}).n||'Book'):''}</button>`).join('')+(V.k&&!V.searched?'<button data-find="1">Find other matches</button>':'')
  :(V.f?`<span class="small muted">${esc((S.f[V.f]||{}).n||'')}</span>`:'');}
 function savedLink(k){const a=S.a[k];if(!a)return null;if(S.f[a.f])return a;
@@ -592,14 +597,18 @@ function drawMarks(i,el){if(!el||!CV.fid)return;el.querySelectorAll('.mk,.bmr').
  (S.hl[k]||[]).forEach((m,j)=>{const d=document.createElement('div');d.className='mk';d.dataset.mi=j;d.dataset.pg=i;
   d.style.cssText=`left:${m[0]*100}%;top:${m[1]*100}%;width:${m[2]*100}%;height:${m[3]*100}%;background:${HLC[m[4]]||HLC[0]}`;el.appendChild(d)});
  const b=S.bm[k];if(b){const r=document.createElement('div');r.className='bmr';r.style.background=(BMT[b.c]||BMT[0])[1];r.title=(BMT[b.c]||BMT[0])[0];el.appendChild(r)}}
-const HL={on:false,c:0,er:false,menu:false};
+const HL={on:false,c:0,er:false,menu:false,pm:false};
 function vTools(){const t=$('#vtools');if(!t)return;
  if(HL.on){t.innerHTML=`<span class="small muted">${HL.er?'Tap a highlight to remove it':'Drag over text to highlight'}</span>`+HLC.map((c,i)=>`<button class="dot ${!HL.er&&i===HL.c?'on':''}" data-hc="${i}" style="background:${c}" aria-label="Colour ${i+1}"></button>`).join('')+
    `<button class="btn sm ${HL.er?'pri':''}" id="hler">Eraser</button><button class="btn sm pri" id="hldone">Done</button>`;t.classList.add('on');return}
  if(HL.menu){const b=S.bm[mkey(V.f,V.pg)];t.innerHTML=`<span class="small muted">Bookmark p.${V.pg}:</span>`+BMT.map(([n,c],i)=>`<button class="btn sm bmb ${b&&b.c===i?'pri':''}" data-bt="${i}"><i style="background:${c}"></i>${n}</button>`).join('')+
    (b?'<button class="btn sm" id="bmdel">Remove</button>':'')+'<button class="btn sm" id="bmx">Close</button>';t.classList.add('on');return}
+ if(HL.pm){const bx=bxOf(V.f),hid=bx&&bx.hid[V.pg],nh=bx?Object.keys(bx.hid).length:0;t.innerHTML=`<span class="small muted">After page ${V.pg}:</span><button class="btn sm" id="pinsb">+ Blank page</button><button class="btn sm" id="pinsi">+ Picture page</button><span class="small muted">·</span><button class="btn sm" id="phide">${hid?'Show':'Hide'} page ${V.pg}</button>${nh?`<button class="btn sm" id="punhall">Show ${nh} hidden</button>`:''}<button class="btn sm" id="pmx">Close</button>`;t.classList.add('on');return}
+ if(WR.on){t.innerHTML=`<span class="small muted">${WR.pen?'Pencil writes, fingers scroll':'Write with Pencil or finger'}</span>`+INK.slice(0,6).map(c=>`<button class="dot ${!WR.er&&c===WR.col?'on':''}" data-wc="${c}" style="background:${c}" aria-label="Ink colour"></button>`).join('')+
+   [0,1,2,3,4].map(i=>{const d=Math.round(3+SIZES[i]*2.2);return `<button class="wsz ${!WR.er&&i===WR.sz?'on':''}" data-ws="${i}" aria-label="Pen size ${i+1}"><i style="width:${d}px;height:${d}px;background:${WR.col}"></i></button>`}).join('')+
+   `<button class="btn sm ${WR.er?'pri':''}" id="wer">Eraser</button><button class="btn sm" id="wun">Undo</button>${WR.pen?'<button class="btn sm" id="wfing">Finger writes</button>':''}<button class="btn sm pri" id="wdone">Done</button>`;t.classList.add('on');return}
  t.classList.remove('on');t.innerHTML='';}
-function hlMode(on){HL.on=on;HL.menu=false;HL.er=false;$('#vpage').classList.toggle('hlon',on);vTools();vActs();}
+function hlMode(on){HL.on=on;HL.menu=false;HL.pm=false;HL.er=false;if(on&&WR.on){WR.on=false;$('#vpage').classList.remove('wron')}$('#vpage').classList.toggle('hlon',on);vTools();vActs();}
 $('#vtools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.hc!=null){HL.c=+b.dataset.hc;HL.er=false;vTools();return}
  if(b.id==='hler'){HL.er=!HL.er;vTools();return}
@@ -624,7 +633,7 @@ $('#vtools').addEventListener('click',e=>{const b=e.target.closest('button');if(
 /* continuous viewer: every page has a slot in one long scroll; only pages near the screen are drawn */
 const CV={fid:null,z:0,W:0,slots:[],done:new Map(),obs:null,d:null,hl:0,tok:-1};
 function cvReset(){if(CV.obs)CV.obs.disconnect();CV.fid=null;CV.slots=[];CV.done.clear();CV.obs=null}
-async function drawSlot(i){const el=CV.slots[i-1];if(!el||CV.done.has(i))return;const d=CV.d,fid=CV.fid;
+async function drawSlot(i){const el=CV.slots[i-1];if(!el||CV.done.has(i)||el.classList.contains('hid'))return;const d=CV.d,fid=CV.fid;
  const job={c:false};CV.done.set(i,job);
  try{const page=await d.getPage(i);if(job.c||CV.fid!==fid)return;
   const base=page.getViewport({scale:1}),sc=CV.W/base.width*CV.z,vp=page.getViewport({scale:sc}),dpr=Math.min(2,devicePixelRatio||1);
@@ -632,28 +641,32 @@ async function drawSlot(i){const el=CV.slots[i-1];if(!el||CV.done.has(i))return;
   el.style.width=vp.width+'px';el.style.height=vp.height+'px';if(above)box.scrollTop+=el.offsetHeight-oldH;
   const cv=document.createElement('canvas');cv.width=Math.floor(vp.width*dpr);cv.height=Math.floor(vp.height*dpr);
   job.t=page.render({canvasContext:cv.getContext('2d'),viewport:vp,transform:dpr!==1?[dpr,0,0,dpr,0,0]:null});
-  await job.t.promise;if(job.c)return;el.innerHTML='';el.appendChild(cv);drawMarks(i,el);
+  await job.t.promise;if(job.c)return;el.innerHTML='';el.appendChild(cv);drawMarks(i,el);drawInk(el,mkey(fid,i));
   if(i===CV.hl)await hlPage(page,vp,sc,el);
   await addLinks(d,fid,page,vp,sc,el,V.tok);
  }catch(e){if(!job.c)CV.done.delete(i)}}
-function freeSlot(i){const j=CV.done.get(i);if(!j)return;j.c=true;try{j.t&&j.t.cancel()}catch(e){}CV.done.delete(i);const el=CV.slots[i-1];if(el)el.innerHTML=`<div class="pn">${i}</div>`}
-async function hlPage(page,vp,sc,holder){if(!V.k||!V.tk.length)return;
+function freeSlot(i){const j=CV.done.get(i);if(!j)return;j.c=true;try{j.t&&j.t.cancel()}catch(e){}CV.done.delete(i);const el=CV.slots[i-1];if(el&&!el.classList.contains('hid'))el.innerHTML=`<div class="pn">${i}</div>`}
+async function hlPage(page,vp,sc,holder){if(!V.tk.length)return;
  holder.querySelectorAll('.h').forEach(x=>x.remove());
  const L=window.pdfjsLib,tc=await page.getTextContent();let first=null;
- const qn=norm(qText(V.k).x.replace(/\([^)]*\)/g,' ')),its=tc.items.filter(it=>(it.str||'').trim());
- const exact=its.filter(it=>{const w=norm(it.str).trim().split(' ').filter(Boolean);return w.length>=3&&phrase(qn,w)>=.6});
+ const qn=V.k?norm(qText(V.k).x.replace(/\([^)]*\)/g,' ')):'',its=tc.items.filter(it=>(it.str||'').trim());
+ const exact=!V.k?[]:its.filter(it=>{const w=norm(it.str).trim().split(' ').filter(Boolean);return w.length>=3&&phrase(qn,w)>=.6});
  const show=exact.length>=1&&exact.reduce((a,it)=>a+norm(it.str).trim().split(' ').length,0)>=Math.min(4,qn.trim().split(' ').length);
- for(const it of (show?exact:its)){const s=(it.str||'').toLowerCase();if(!show&&!V.tk.some(t=>t.length>=4&&s.includes(t)))continue;
+ for(const it of (show?exact:its)){const s=(it.str||'').toLowerCase();if(!show&&!V.tk.some(t=>t.length>=(V.k?4:2)&&s.includes(t)))continue;
   const tx=L.Util.transform(vp.transform,it.transform),h=Math.hypot(tx[2],tx[3]),w=it.width*sc,el=document.createElement('div');el.className=show?'h q':'h';
   el.style.cssText=`left:${tx[4]}px;top:${tx[5]-h}px;width:${w}px;height:${h*1.15}px`;holder.appendChild(el);if(first===null)first=tx[5]-h;}
  if(first!==null&&CV.jump){$('#vpage').scrollTop=holder.offsetTop+Math.max(0,first-80);}CV.jump=false;}
 async function buildCV(fid,d){const box=$('#vpage');cvReset();CV.fid=fid;CV.d=d;CV.z=V.z;CV.W=cvW();CV.two=V.two;
  const p1=await d.getPage(1),b=p1.getViewport({scale:1}),w=CV.W*CV.z,h=w*b.height/b.width;
  const wrap=document.createElement('div');wrap.className='pgs'+(V.two?' two':'');
- for(let i=1;i<=d.numPages;i++){const el=document.createElement('div');el.className='pg';el.dataset.p=i;el.style.width=w+'px';el.style.height=h+'px';el.innerHTML=`<div class="pn">${i}</div>`;wrap.appendChild(el);CV.slots.push(el)}
+ const bx=bxOf(fid);
+ for(let i=1;i<=d.numPages;i++){const el=document.createElement('div');el.className='pg';el.dataset.p=i;el.style.width=w+'px';el.style.height=h+'px';el.innerHTML=`<div class="pn">${i}</div>`;
+  if(bx&&bx.hid[i]){el.classList.add('hid');el.innerHTML=`<div class="hidbar"><span>Page ${i} hidden</span><button class="btn sm" data-unhide="${i}">Show</button></div>`}
+  wrap.appendChild(el);CV.slots.push(el);
+  if(bx&&bx.ins[i])for(const it of bx.ins[i]){const e2=document.createElement('div');e2.className='pg ins';e2.dataset.ins=it.id;e2.dataset.after=i;e2.style.width=w+'px';e2.style.height=w*(it.r||BRATIO)+'px';e2.innerHTML=`<button class="insx" data-insdel="${it.id}" aria-label="Delete this added page">✕</button>`;wrap.appendChild(e2)}}
  box.innerHTML='';box.appendChild(wrap);
- CV.obs=new IntersectionObserver(es=>{for(const e of es){const i=+e.target.dataset.p;if(e.isIntersecting)drawSlot(i);else if(Math.abs(i-V.pg)>4)freeSlot(i)}},{root:box,rootMargin:'900px 0px'});
- CV.slots.forEach(el=>CV.obs.observe(el));}
+ CV.obs=new IntersectionObserver(es=>{for(const e of es){if(e.target.dataset.ins){if(e.isIntersecting)drawIns(e.target);continue}const i=+e.target.dataset.p;if(e.isIntersecting)drawSlot(i);else if(Math.abs(i-V.pg)>4)freeSlot(i)}},{root:box,rootMargin:'900px 0px'});
+ wrap.querySelectorAll('.pg').forEach(el=>CV.obs.observe(el));}
 /* zoom without blanking: stretch what is already drawn, then redraw sharp pages near the screen */
 function rezoom(nz,ax,ay){nz=Math.min(4,Math.max(.3,nz));const box=$('#vpage');
  if(!CV.slots.length||!box.querySelector('.pgs')){V.z=nz;if(V.f)showPage(V.f,V.pg);return}
@@ -664,22 +677,23 @@ function rezoom(nz,ax,ay){nz=Math.min(4,Math.max(.3,nz));const box=$('#vpage');
  const a=CV.slots[lo],fy=(cy-a.offsetTop)/Math.max(1,a.offsetHeight),fx=(cx-a.offsetLeft)/Math.max(1,a.offsetWidth);
  for(const j of CV.done.values()){j.c=true;try{j.t&&j.t.cancel()}catch(e){}}CV.done.clear();
  CV.lock=true;
- for(const el of CV.slots){el.style.width=parseFloat(el.style.width)*r+'px';el.style.height=parseFloat(el.style.height)*r+'px';el.querySelectorAll('.h,.lk').forEach(x=>x.remove())}
+ for(const el of box.querySelectorAll('.pgs > .pg')){el.style.width=parseFloat(el.style.width)*r+'px';el.style.height=parseFloat(el.style.height)*r+'px';el._w=0;el.querySelectorAll('.h,.lk').forEach(x=>x.remove())}
  const w=box.querySelector('.pgs');if(w)w.style.transform='';
  CV.z=V.z=nz;vActs();
  box.scrollTop=a.offsetTop+fy*a.offsetHeight-ay;box.scrollLeft=Math.max(0,a.offsetLeft+fx*a.offsetWidth-ax);
  const first=lo+1;for(let i=Math.max(1,first-1);i<=Math.min(CV.slots.length,first+2);i++)drawSlot(i);
  setTimeout(()=>{CV.lock=false;
   /* redraw any other page now on screen */
-  const top=box.scrollTop,bot=top+box.clientHeight;CV.slots.forEach((el,k)=>{if(el.offsetTop<bot+900&&el.offsetTop+el.offsetHeight>top-900)drawSlot(k+1)})},120);}
-async function showPage(fid,pg,hl){const tok=V.tok;V.f=fid;
+  const top=box.scrollTop,bot=top+box.clientHeight;CV.slots.forEach((el,k)=>{if(el.offsetTop<bot+900&&el.offsetTop+el.offsetHeight>top-900)drawSlot(k+1)});
+  box.querySelectorAll('.pg.ins').forEach(el=>{if(el.offsetTop<bot+900&&el.offsetTop+el.offsetHeight>top-900)drawIns(el)})},120);}
+async function showPage(fid,pg,hl){const tok=V.tok;V.f=fid;if(READER)vSrc();
  try{const d=await openDoc(fid);if(tok!==V.tok)return;V.n=d.numPages;pg=Math.min(Math.max(1,pg|0||1),d.numPages);V.pg=pg;vActs();
   const box=$('#vpage'),W=cvW();
   if(CV.two!==V.two||CV.fid!==fid||CV.z!==V.z||Math.abs(CV.W-W)>2||!box.querySelector('.pgs'))await buildCV(fid,d);
   if(tok!==V.tok)return;
   const el=CV.slots[pg-1];CV.lock=true;box.scrollTop=el.offsetTop-8;
   /* highlight the question on the page it was opened at */
-  if(hl&&V.k){box.querySelectorAll('.pg .h').forEach(x=>x.remove());const old=CV.hl;CV.hl=pg;CV.jump=true;freeSlot(pg);if(old&&old!==pg)freeSlot(old)}
+  if(hl&&V.tk.length){box.querySelectorAll('.pg .h').forEach(x=>x.remove());const old=CV.hl;CV.hl=pg;CV.jump=true;freeSlot(pg);if(old&&old!==pg)freeSlot(old)}
   await drawSlot(pg);if(tok!==V.tok)return;if(!CV.jump)box.scrollTop=el.offsetTop-8;CV.jump=false;
   setTimeout(()=>{CV.lock=false},150);
  }catch(e){cvReset();vMsg(e.message==='missing'?'This book is no longer on this device. Add it again in Books.':'Could not open this book.')}}
@@ -695,10 +709,14 @@ $('#vsrc').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  V.ci=+b.dataset.ci;vSrc();showPage(V.c[V.ci].f,V.c[V.ci].pg,1);});
 $('#vbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.id==='vback')closeV();
+ else if(b.id==='vwr')wrMode(!WR.on);
+ else if(b.id==='vpgm'){if(WR.on){WR.on=false;$('#vpage').classList.remove('wron')}HL.pm=!HL.pm;HL.menu=false;if(HL.on){HL.on=false;$('#vpage').classList.remove('hlon')}vTools();vActs()}
+ else if(b.id==='vsplit')splitOn(!V.dual);
+ else if(b.id==='vnb'){const n=$('#vnote'),on=!n.classList.contains('on');n.classList.toggle('on',on);if(on){$('#vnt').value=noteOf(V.k);$('#vnt').focus()}vActs()}
  else if(b.id==='vprev')showPage(V.f,V.pg-(V.two?2:1));else if(b.id==='vnext')showPage(V.f,V.pg+(V.two?2:1));
- else if(b.id==='vtwo'){V.two=!V.two;localStorage.setItem('mbbsVTwo',V.two?'1':'0');vMode();vActs();if(V.f)showPage(V.f,V.pg)}
+ else if(b.id==='vtwo'){V.two=!V.two;if(!READER)localStorage.setItem('mbbsVTwo',V.two?'1':'0');vMode();vActs();if(V.f)showPage(V.f,V.pg)}
  else if(b.id==='vfull'){V.full=!V.full;localStorage.setItem('mbbsVFull',V.full?'1':'0');vMode();vActs();if(V.f)setTimeout(()=>showPage(V.f,V.pg),60)}
- else if(b.id==='vhl'){hlMode(!HL.on)}else if(b.id==='vbmk'){HL.menu=!HL.menu;if(HL.on){HL.on=false;$('#vpage').classList.remove('hlon')}vTools()}else if(b.id==='vzi'){rezoom(V.z*1.25)}else if(b.id==='vzo'){rezoom(V.z/1.25)}
+ else if(b.id==='vhl'){hlMode(!HL.on)}else if(b.id==='vbmk'){HL.menu=!HL.menu;HL.pm=false;if(WR.on){WR.on=false;$('#vpage').classList.remove('wron')}if(HL.on){HL.on=false;$('#vpage').classList.remove('hlon')}vTools()}else if(b.id==='vzi'){rezoom(V.z*1.25)}else if(b.id==='vzo'){rezoom(V.z/1.25)}
  else if(b.id==='vsave'&&V.k){S.a[V.k]={f:V.f,pg:V.pg,n:(S.f[V.f]||{}).n};save();V.c=[{f:V.f,pg:V.pg,saved:1},...V.c.filter(c=>!c.saved&&!(c.f===V.f&&c.pg===V.pg))];V.ci=0;vSrc();vActs();render();toast('Saved — this page opens next time')}
  else if(b.id==='vmark')mark(V.k,true);else if(b.dataset.rv)revise(b.dataset.rv,b.dataset.ok==='1');});
 let pnT=null;const goPn=(el,now)=>{clearTimeout(pnT);const n=parseInt(el.value,10);if(!n)return;const go=()=>{if(n!==V.pg)showPage(V.f,n)};if(now){el.blur();go()}else pnT=setTimeout(go,900)};
@@ -713,19 +731,237 @@ let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(vOn
  let pin=null;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
  pgEl.addEventListener('touchstart',e=>{if(e.touches.length===2&&V.f){const h=pgEl.querySelector('.pgs');const r=pgEl.getBoundingClientRect(),mx=(e.touches[0].clientX+e.touches[1].clientX)/2-r.left,my=(e.touches[0].clientY+e.touches[1].clientY)/2-r.top;pin={d:dist(e.touches),r:1,h,mx,my};if(h)h.style.transformOrigin=`${pgEl.scrollLeft+mx}px ${pgEl.scrollTop+my}px`}},{passive:true});
  /* safety net: if a one-finger drag does not scroll the pages by itself, scroll them here */
- let dr=null;pgEl.addEventListener('touchstart',e=>{dr=e.touches.length===1?{y:e.touches[0].clientY,t0:pgEl.scrollTop,n:0,man:false}:null},{passive:true});
+ let dr=null;pgEl.addEventListener('touchstart',e=>{dr=e.touches.length===1&&e.touches[0].touchType!=='stylus'&&!(WR.on&&!WR.pen)?{y:e.touches[0].clientY,t0:pgEl.scrollTop,n:0,man:false}:null},{passive:true});
  pgEl.addEventListener('touchmove',e=>{if(!dr||e.touches.length!==1||HL.on)return;const dy=e.touches[0].clientY-dr.y;dr.n++;
   if(!dr.man&&dr.n>=3&&Math.abs(dy)>12&&pgEl.scrollTop===dr.t0)dr.man=true;
   if(dr.man){pgEl.scrollTop=dr.t0-dy}},{passive:true});
  pgEl.addEventListener('touchmove',e=>{if(pin&&e.touches.length===2){e.preventDefault();pin.r=Math.min(4/V.z,Math.max(.3/V.z,dist(e.touches)/pin.d));if(pin.h)pin.h.style.transform=`scale(${pin.r})`}},{passive:false});
  pgEl.addEventListener('touchend',e=>{if(pin){if(e.touches.length<2){const r=pin.r,mx=pin.mx,my=pin.my;pin=null;if(Math.abs(r-1)>.03){rezoom(V.z*r,mx,my)}else{const h=pgEl.querySelector('.pgs');if(h)h.style.transform=''}}return}
-  if(!V.f||V.z>1.01||HL.on)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.5)showPage(V.f,V.pg+(dx<0?1:-1))},{passive:true});}
+  if(!V.f||V.z>1.01||HL.on||WR.on)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.5)showPage(V.f,V.pg+(dx<0?1:-1))},{passive:true});}
+
+/* ===================== study extras: exam target, notes + PDF, book search, split, writing on books, timer, backup reminder ===================== */
+const dayDiff=(a,b)=>{const p=s=>{const [y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)};return Math.round((p(b)-p(a))/864e5)};
+
+/* ---- exam countdown and daily target ---- */
+function examCard(){const ex=S.set.ex,t=today();
+ if(!ex||ex<t)return `<div class="card exam"><h2>Exam countdown</h2><p class="small" style="margin:0 0 10px">${ex?'Your exam date has passed. Set the next one.':'Set your exam date and the app works out how many questions to finish each day.'}</p><div class="ctrl" style="margin:0"><label class="small" for="exd">Exam date</label><input type="date" id="exd" min="${t}" value=""></div></div>`;
+ const days=Math.max(1,dayDiff(t,ex)),u=ui.uni,seen=new Set();let left=0,tot=0;
+ for(const q of allQ()){if(!inUni(q,u)||seen.has(q.k))continue;seen.add(q.k);tot++;if(!S.p[q.k]||S.p[q.k].d===t)left++}
+ const target=Math.ceil(left/days),done=dayStats(t).reduce((a,o)=>a+o.l+o.s,0),pc=target?Math.min(1,done/target):1,C=2*Math.PI*42;
+ return `<div class="card exam"><div class="exg"><svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="42" class="fg" style="stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${(C*(1-pc)).toFixed(1)}"/><text x="50" y="50">${done}</text><text x="50" y="66" class="s">of ${target}</text></svg>
+ <div><h2 style="margin:0 0 4px">${days} day${days>1?'s':''} to your exam</h2><p class="small" style="margin:0 0 8px">${left} of ${tot} questions (${UNI3[u]}) still to study — aim for <b>${target} a day</b>. ${done>=target?'Today’s target is done. Well done!':`Today: ${done} done, ${target-done} to go.`}</p>
+ <div class="ctrl" style="margin:0"><label class="small" for="exd">Exam date</label><input type="date" id="exd" min="${t}" value="${ex}"></div></div></div></div>`}
+
+/* ---- your own notes for each question, and a PDF of them per subject ---- */
+const noteOf=k=>(S.n[k]&&S.n[k].t)||'';
+function setNote(k,t){if(t.trim())S.n[k]={t,d:today()};else delete S.n[k];save()}
+const chName=q=>q.own?'My questions':(CH[q.ch[0]>=0?q.ch[0]:q.ch[1]]||[0,''])[1];
+const notesFor=s=>allQ().filter(q=>q.s===s&&noteOf(q.k));
+function notesCard(){const s=ui.sub,n=notesFor(s).length,rd=ui.pdf&&ui.pdf.s===s;
+ return `<div class="card" style="margin-top:16px"><h2>My notes · ${esc(SUBJ[s])}</h2><p class="small" style="margin:0 0 10px">${n?`${n} question${n>1?'s have':' has'} your notes. Make one PDF of all of them, arranged chapter by chapter, to save or share.`:'Tap “+ Note” under any question, or the note button while reading its answer, to write your own notes. Then make a PDF of them here.'}</p>
+ <div class="ctrl" style="margin:0">${n?`<button class="btn ${rd?'':'pri'}" id="nexp">${rd?'Make again':'Make '+esc(SUBJ[s])+' notes PDF'}</button>`:''}${rd?`<button class="btn pri" id="nshare">Save / share PDF · ${ui.pdf.pages} page${ui.pdf.pages>1?'s':''}</button>`:''}<span class="small muted" id="nmsg"></span></div></div>`}
+async function notesPdf(s){const qs=notesFor(s);if(!qs.length)return null;
+ const W=1240,H=1754,M=96,SF='-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif',pages=[];let c,g,y;
+ const F={h:'bold 50px Georgia,"Times New Roman",serif',sub:`24px ${SF}`,c:`bold 32px ${SF}`,q:`bold 27px ${SF}`,n:`27px ${SF}`,f:`20px ${SF}`};
+ const newPage=()=>{c=document.createElement('canvas');c.width=W;c.height=H;g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);g.textBaseline='top';pages.push(c);y=M;
+  g.font=F.f;g.fillStyle='#8a949c';if(pages.length>1)g.fillText(SUBJ[s]+' · my notes',M,44);g.textAlign='right';g.fillText(String(pages.length),W-M,H-64);g.textAlign='left'};
+ const wrap=(text,font,maxW)=>{g.font=font;const out=[];for(const para of String(text).replace(/\r/g,'').split('\n')){if(!para.trim()){out.push('');continue}let line='';
+  for(let w of para.split(/\s+/)){if(!w)continue;while(g.measureText(w).width>maxW){let i=w.length;while(i>1&&g.measureText(w.slice(0,i)).width>maxW)i--;if(line){out.push(line);line=''}out.push(w.slice(0,i));w=w.slice(i)}
+   const t=line?line+' '+w:w;if(line&&g.measureText(t).width>maxW){out.push(line);line=w}else line=t}out.push(line)}return out};
+ const put=(lines,font,lh,col,x=M)=>{for(const l of lines){if(y+lh>H-M)newPage();g.font=font;g.fillStyle=col;g.fillText(l,x,y);y+=lh}};
+ newPage();put([SUBJ[s]],F.h,66,'#1f2933');put([`My notes · ${qs.length} question${qs.length>1?'s':''} · ${nice(today())} ${new Date().getFullYear()}`],F.sub,40,'#5d6770');y+=24;
+ let cur=null;
+ for(const q of qs){const ch=chName(q);
+  if(ch!==cur){cur=ch;if(y+180>H-M)newPage();y+=14;g.fillStyle='#e3f6ee';g.fillRect(M-14,y-8,W-2*M+28,56);put(wrap(ch,F.c,W-2*M),F.c,44,'#2f7d62');y+=18}
+  const yr=yrs(q),ql=wrap((q.t?'SN · ':'LQ · ')+q.x+(yr.length?`  (${yr.join(', ')})`:''),F.q,W-2*M),nl=wrap(noteOf(q.k),F.n,W-2*M-28);
+  if(y+ql.length*38+Math.min(3,nl.length)*39>H-M)newPage();
+  put(ql,F.q,38,'#1f2933');y+=6;const y0=y,p0=pages.length;put(nl,F.n,39,'#343a40',M+28);
+  if(pages.length===p0){g.fillStyle='#a8e0c8';g.fillRect(M+4,y0,6,y-y0-6)}
+  y+=10;if(y<H-M){g.fillStyle='#e4e8ea';g.fillRect(M,y,W-2*M,2)}y+=26}
+ return pages}
+async function makePdf(cvs){const enc=new TextEncoder(),parts=[],offs=[];let len=0;const add=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length};
+ add('%PDF-1.4\n');const n=cvs.length;
+ offs[1]=len;add('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+ offs[2]=len;add(`2 0 obj\n<< /Type /Pages /Kids [${cvs.map((_,k)=>(3+3*k)+' 0 R').join(' ')}] /Count ${n} >>\nendobj\n`);
+ for(let k=0;k<n;k++){const c=cvs[k],jpg=new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/jpeg',.9))).arrayBuffer()),p=3+3*k,cs='q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
+  offs[p]=len;add(`${p} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${p+2} 0 R >> >> /Contents ${p+1} 0 R >>\nendobj\n`);
+  offs[p+1]=len;add(`${p+1} 0 obj\n<< /Length ${cs.length} >>\nstream\n${cs}\nendstream\nendobj\n`);
+  offs[p+2]=len;add(`${p+2} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`);add(jpg);add('\nendstream\nendobj\n')}
+ const tot=3+3*n,xo=len;let x=`xref\n0 ${tot}\n0000000000 65535 f \n`;for(let i=1;i<tot;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+ add(x+`trailer\n<< /Size ${tot} /Root 1 0 R >>\nstartxref\n${xo}\n%%EOF\n`);return new Blob(parts,{type:'application/pdf'})}
+const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+const unb64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer};
+async function shareBlob(name,blob){
+ if(NATIVE){const FS=plug('Filesystem'),SH=plug('Share');const r=await FS.writeFile({path:name,data:b64(await blob.arrayBuffer()),directory:'CACHE'});await SH.share({title:name,files:[r.uri]});return}
+ const file=new File([blob],name,{type:blob.type});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});return}catch(e){if(e&&e.name==='AbortError')return}}
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+
+/* ---- search inside every book ---- */
+const TXC=new Map();
+async function bookText(fid){if(TXC.has(fid))return TXC.get(fid);const t=await iget('text',fid).catch(()=>null);const p=t&&t.done&&t.v===TXV?t.p:null;if(p){TXC.set(fid,p);if(TXC.size>8)TXC.delete(TXC.keys().next().value)}return p}
+function bookSearchCard(){if(!Object.keys(S.f).length)return'';return `<div class="card" style="margin-bottom:16px"><h2 style="margin-top:0">Search inside your books</h2>
+ <form id="bksf" class="ctrl"><input type="search" id="bks" placeholder="Any word or phrase, e.g. Kartagener" value="${esc(ui.bq||'')}" style="flex:1 1 220px" enterkeyhint="search" autocomplete="off">
+ <select id="bkss" aria-label="Subject"><option value="-1">All subjects</option>${ORD.map(i=>`<option value="${i}" ${ui.bqs===i?'selected':''}>${esc(SUBJ[i])}</option>`).join('')}</select><button class="btn pri">Search</button></form><div id="bkres">${ui.bqr||''}</div></div>`}
+async function bookSearch(){const q=(ui.bq||'').trim(),box=$('#bkres');if(!box)return;const tok=bookSearch.t=(bookSearch.t||0)+1;
+ if(q.length<2){ui.bqr='';box.innerHTML='';return}
+ const words=norm(q).trim().split(' ').filter(Boolean);if(!words.length)return;const ph=' '+words.join(' ')+' ';
+ const books=Object.entries(S.f).filter(([id,f])=>ui.bqs==null||ui.bqs<0||f.s===ui.bqs);
+ box.innerHTML='<p class="small muted">Searching…</p>';const res=[];let skipped=0;
+ for(const [id,f] of books){const p=await bookText(id);if(tok!==bookSearch.t)return;if(!p){skipped++;continue}
+  for(let i=0;i<p.length;i++){const t=p[i];let sc=0;const at=t.indexOf(ph);if(at>=0)sc=100+count(t,ph,50);else if(words.length>1&&words.every(w=>t.includes(' '+w+' ')))sc=10;else continue;
+   const k=at>=0?at:t.indexOf(' '+words[0]+' ');res.push({id,n:f.n,pg:i+1,sc,snip:t.slice(Math.max(0,k-80),k+ph.length+100).trim()})}}
+ res.sort((a,b)=>b.sc-a.sc||a.n.localeCompare(b.n)||a.pg-b.pg);
+ const re=new RegExp('\\b('+words.map(w=>w.replace(/[^a-z0-9]/g,'')).filter(Boolean).join('|')+')\\b','g'),hl=s=>esc(s).replace(re,'<mark>$1</mark>');
+ const more=skipped?` · ${skipped} book${skipped>1?'s are':' is'} still being read`:'';
+ ui.bqr=res.length?`<p class="small muted" style="margin:4px 0 8px">${res.length>150?'First 150 of ':''}${res.length} page${res.length>1?'s':''} found${more}</p>`+res.slice(0,150).map(r=>`<button class="sres" data-bsr="${esc(r.id)}" data-pg="${r.pg}"><b>${esc(r.n)}</b> · page ${r.pg}${r.sc>101?` <span class="tag rep">${r.sc-100}×</span>`:''}<span class="small muted">…${hl(r.snip)}…</span></button>`).join('')
+  :`<p class="small muted" style="margin:4px 0 0">No page has “${esc(q)}”${more}.</p>`;
+ box.innerHTML=ui.bqr}
+
+/* ---- second reader beside the first (split screen) ---- */
+function splitOn(on){const f=$('#v2f');V.dual=on;
+ if(on){f.src='index.html?reader=1#r='+encodeURIComponent(V.f)+':'+V.pg;document.body.classList.add('dual')}else{document.body.classList.remove('dual');f.src='about:blank'}
+ vActs();setTimeout(()=>{if(V.f)showPage(V.f,V.pg)},120)}
+if(!READER){window.__mbbs={S:()=>S,save:()=>save()};addEventListener('message',e=>{if(e.data&&e.data.mbbs==='closeSplit'&&V.dual)splitOn(false)})}
+$('#vsrc').addEventListener('change',e=>{if(e.target.id==='rbk'&&e.target.value)openBookAt(e.target.value,1)});
+
+/* ---- writing on book pages with the Pencil, and pages you add (blank or picture) or hide ---- */
+const WR={on:false,pen:localStorage.getItem('mbbsWrPen')==='1',col:INK[0],sz:1,er:false,undo:[]};
+const BX=n=>S.bx[n]||(S.bx[n]={ins:{},hid:{}});
+const bxOf=fid=>S.bx[(S.f[fid]||{}).n||fid];
+const INKC=new Map();
+async function inkOf(key){if(INKC.has(key))return INKC.get(key);let v=null;try{v=await iget('kv','ink:'+key)}catch(e){}if(INKC.has(key))return INKC.get(key);v=v&&Array.isArray(v.st)?v:{st:[]};INKC.set(key,v);return v}
+function saveInk(key){const v=INKC.get(key);if(!v)return;(v.st.length?iput('kv','ink:'+key,v):idel('kv','ink:'+key)).catch(()=>toast('Could not save — storage is full'))}
+function inkCanvas(el){let c=el.querySelector('canvas.ink');if(!c){c=document.createElement('canvas');c.className='ink';el.appendChild(c)}
+ const d=Math.min(2,devicePixelRatio||1),w=Math.round(el.clientWidth*d),h=Math.round(el.clientHeight*d);if(c.width!==w||c.height!==h){c.width=w;c.height=h}return c}
+async function drawInk(el,key){const v=await inkOf(key);if(!el.isConnected)return;if(!v.st.length&&!el.querySelector('canvas.ink'))return;
+ const c=inkCanvas(el),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);for(const st of v.st)stroke(g,st,c.width)}
+const keyOfEl=el=>el.dataset.ins?mkey(CV.fid,'i'+el.dataset.ins):mkey(CV.fid,+el.dataset.p);
+async function loadImg(id){const v=await iget('kv','img:'+id).catch(()=>null);if(!v||!v.b)return null;const url=URL.createObjectURL(new Blob([v.b],{type:v.t||'image/jpeg'})),im=new Image();
+ try{await new Promise((res,rej)=>{im.onload=res;im.onerror=rej;im.src=url});return im}catch(e){return null}finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}}
+async function drawIns(el){const id=el.dataset.ins,fid=CV.fid,bx=bxOf(fid);if(!bx)return;const it=(bx.ins[el.dataset.after]||[]).find(x=>x.id===id);if(!it)return;
+ const w=el.clientWidth;if(el._w===w)return;el._w=w;const d=Math.min(2,devicePixelRatio||1);
+ let c=el.querySelector('canvas.bgc');if(!c){c=document.createElement('canvas');c.className='bgc';el.prepend(c)}c.width=Math.round(w*d);c.height=Math.round(el.clientHeight*d);const g=c.getContext('2d');
+ if(it.img){g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);const im=await loadImg(id);if(im&&el.isConnected)g.drawImage(im,0,0,c.width,c.height)}else paper(g,it.bg||'ruled',c.width,c.height);
+ drawInk(el,mkey(fid,'i'+id))}
+function rebuildCV(scrollTo){const pg=V.pg;CV.fid=null;return showPage(V.f,scrollTo||pg)}
+async function insertPage(img){const n=(S.f[V.f]||{}).n;if(!n)return;const bx=BX(n),id=Date.now().toString(36)+Math.random().toString(36).slice(2,5),it={id},pg=V.pg;
+ if(img){await iput('kv','img:'+id,{t:'image/jpeg',b:img.b});it.img=1;it.r=img.r}else it.bg='ruled';
+ (bx.ins[pg]||(bx.ins[pg]=[])).push(it);save();HL.pm=false;vTools();await rebuildCV(pg);
+ const el=document.querySelector(`.pg.ins[data-ins="${id}"]`);if(el){CV.lock=true;$('#vpage').scrollTop=el.offsetTop-8;setTimeout(()=>{CV.lock=false},150)}
+ toast(img?'Picture added as a page after page '+pg:'Blank page added after page '+pg+'. Tap the pen to write on it.')}
+$('#imgf').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const url=URL.createObjectURL(f),im=new Image();await new Promise((res,rej)=>{im.onload=res;im.onerror=rej;im.src=url});
+  const k=Math.min(1,2200/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
+  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.86));await insertPage({b:await b.arrayBuffer(),r:c.height/c.width})}catch(x){toast('Could not add that picture')}});
+$('#vpage').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const n=(S.f[CV.fid]||{}).n;if(!n)return;const bx=BX(n);
+ if(b.dataset.unhide){delete bx.hid[b.dataset.unhide];save();rebuildCV(+b.dataset.unhide);toast('Page '+b.dataset.unhide+' shown again');return}
+ if(b.dataset.insdel){if(!confirm('Delete this added page and anything written on it?'))return;const id=b.dataset.insdel;
+  for(const k of Object.keys(bx.ins)){bx.ins[k]=bx.ins[k].filter(x=>x.id!==id);if(!bx.ins[k].length)delete bx.ins[k]}
+  save();idel('kv','img:'+id);const key=n+'|i'+id;INKC.delete(key);idel('kv','ink:'+key);rebuildCV();toast('Added page deleted')}});
+function wrMode(on){WR.on=on;if(on){HL.on=false;HL.menu=false;HL.pm=false;$('#vpage').classList.remove('hlon')}$('#vpage').classList.toggle('wron',on&&!WR.pen);vTools();vActs()}
+{const vp=$('#vpage');let cur=null;
+ const stylus=e=>[...e.touches].some(t=>t.touchType==='stylus');
+ vp.addEventListener('touchstart',e=>{if(WR.on&&stylus(e))e.preventDefault()},{passive:false});
+ vp.addEventListener('touchmove',e=>{if(WR.on&&(stylus(e)||cur))e.preventDefault()},{passive:false});
+ const eraseAt=(c,q)=>{const r=16/REFW,v=c.v,n0=v.st.length;
+  v.st=v.st.filter(st=>{const p=st.p;for(let i=0;i<p.length;i+=2){const ax=p[i],ay=p[i+1],bx=p[i+2]??ax,by=p[i+3]??ay,dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy;let t=L?((q[0]-ax)*dx+(q[1]-ay)*dy)/L:0;t=Math.max(0,Math.min(1,t));if(Math.hypot(ax+t*dx-q[0],ay+t*dy-q[1])<r+st.w/2)return false}return true});
+  if(v.st.length!==n0){c.ch=true;drawInk(c.el,c.key)}};
+ vp.addEventListener('pointerdown',e=>{if(!WR.on||cur)return;if(e.target.closest('button'))return;
+  if(e.pointerType==='pen'&&!WR.pen){WR.pen=true;localStorage.setItem('mbbsWrPen','1');vp.classList.remove('wron');vTools();toast('Apple Pencil found: the Pencil writes, your fingers scroll')}
+  if(e.pointerType==='touch'&&(WR.pen||!e.isPrimary))return;
+  const el=e.target.closest('.pg');if(!el||el.classList.contains('hid'))return;const key=keyOfEl(el);
+  if(!INKC.has(key)){inkOf(key);return}
+  e.preventDefault();try{vp.setPointerCapture(e.pointerId)}catch(_){}
+  const r=el.getBoundingClientRect(),pt=ev=>[+((ev.clientX-r.left)/r.width).toFixed(4),+((ev.clientY-r.top)/r.width).toFixed(4)],v=INKC.get(key);
+  WR.undo.push({key,el,st:v.st.slice()});if(WR.undo.length>80)WR.undo.shift();
+  cur={id:e.pointerId,el,key,v,pt};
+  if(WR.er){cur.er=true;eraseAt(cur,pt(e));return}
+  const st={k:WR.col,w:SIZES[WR.sz]/REFW,p:pt(e)};if(e.pointerType==='pen')st.q=[+(e.pressure||.5).toFixed(2)];cur.st=st;
+  const c=inkCanvas(el);cur.g=c.getContext('2d');cur.W=c.width;stroke(cur.g,{...st},cur.W)},{passive:false});
+ vp.addEventListener('pointermove',e=>{if(!cur||e.pointerId!==cur.id)return;e.preventDefault();const ce=e.getCoalescedEvents?e.getCoalescedEvents():null,evs=ce&&ce.length?ce:[e];
+  for(const ev of evs){const q=cur.pt(ev);if(cur.er){eraseAt(cur,q);continue}const p=cur.st.p,lx=p[p.length-2],ly=p[p.length-1];if(Math.hypot(q[0]-lx,q[1]-ly)<.0008)continue;
+   p.push(q[0],q[1]);const pr=ev.pressure||.5;if(cur.st.q)cur.st.q.push(+pr.toFixed(2));
+   const g=cur.g,W=cur.W;g.save();g.strokeStyle=cur.st.k;g.lineCap='round';g.lineWidth=cur.st.w*W*(cur.st.q?(.35+.9*pr):1);g.beginPath();g.moveTo(lx*W,ly*W);g.lineTo(q[0]*W,q[1]*W);g.stroke();g.restore()}},{passive:false});
+ const up=e=>{if(!cur||e.pointerId!==cur.id)return;const c=cur;cur=null;
+  if(c.st){c.v.st.push(c.st);saveInk(c.key);drawInk(c.el,c.key)}else if(c.ch)saveInk(c.key);else WR.undo.pop()};
+ vp.addEventListener('pointerup',up);vp.addEventListener('pointercancel',up);}
+$('#vtools').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.wc){WR.col=b.dataset.wc;WR.er=false;vTools();return}
+ if(b.dataset.ws!=null){WR.sz=+b.dataset.ws;WR.er=false;vTools();return}
+ if(b.id==='wer'){WR.er=!WR.er;vTools();return}
+ if(b.id==='wfing'){WR.pen=false;localStorage.setItem('mbbsWrPen','0');$('#vpage').classList.toggle('wron',WR.on);vTools();return}
+ if(b.id==='wun'){const u=WR.undo.pop();if(!u){toast('Nothing to undo');return}const v=INKC.get(u.key);if(v){v.st=u.st;saveInk(u.key);if(u.el.isConnected)drawInk(u.el,u.key)}return}
+ if(b.id==='wdone'){wrMode(false);return}
+ if(b.id==='pinsb'){insertPage(null);return}
+ if(b.id==='pinsi'){$('#imgf').click();return}
+ if(b.id==='phide'){const n=(S.f[V.f]||{}).n;if(!n)return;const bx=BX(n),pg=V.pg;if(bx.hid[pg])delete bx.hid[pg];else bx.hid[pg]=1;save();HL.pm=false;vTools();await rebuildCV(pg);toast(bx.hid[pg]?'Page '+pg+' hidden. Tap “Show” on its strip to bring it back.':'Page '+pg+' shown');return}
+ if(b.id==='punhall'){const bx=bxOf(V.f);if(bx){bx.hid={};save()}HL.pm=false;vTools();rebuildCV();return}
+ if(b.id==='pmx'){HL.pm=false;vTools();return}});
+
+/* ---- focus timer (pomodoro): minutes go into your daily log ---- */
+const POM=()=>{try{return JSON.parse(localStorage.getItem('mbbsPom')||'null')||{m:'w'}}catch(e){return {m:'w'}}};
+const setPom=p=>{try{localStorage.setItem('mbbsPom',JSON.stringify(p))}catch(e){}};
+const pomLen=m=>(m==='b'?(S.set.pb||5):(S.set.pw||25))*60000;
+const fmtPom=p=>{const ms=Math.max(0,p.end?p.end-Date.now():(p.left||pomLen(p.m))),s=Math.ceil(ms/1000);return pad(Math.floor(s/60))+':'+pad(s%60)};
+function credit(s,ms){if(!(ms>0)||s==null)return;const t=today(),m=S.m[t]||(S.m[t]={});m[s]=Math.round(((m[s]||0)+ms/60000)*10)/10;save()}
+const minsOn=d=>Object.values(S.m[d]||{}).reduce((a,b)=>a+b,0);
+function pomCard(){const p=POM(),t=today(),m=S.m[t]||{},tot=Math.round(minsOn(t)),s=p.s??ui.sub,run=!!p.end;
+ return `<div class="card pom ${run?'run':''}"><div class="pomg"><div><h2 style="margin:0 0 2px">Focus timer</h2><div class="small muted">${p.m==='b'?'Break time':'Focus'} · ${S.set.pw||25} min focus, ${S.set.pb||5} min break</div>
+ <div class="pomt" id="pomt">${fmtPom(p)}</div>
+ <div class="ctrl" style="margin:0"><select id="poms" aria-label="Subject" ${run||p.m==='b'?'disabled':''}>${ORD.map(i=>`<option value="${i}" ${i===s?'selected':''}>${esc(SUBJ[i])}</option>`).join('')}</select>
+ ${run?`<button class="btn" id="pomp">Pause</button>`:`<button class="btn pri" id="pomgo">${p.left?'Resume':p.m==='b'?'Start break':'Start focus'}</button>`}${run||p.left||p.m==='b'?`<button class="btn" id="pomx">${p.m==='b'&&!run&&!p.left?'Skip break':'Stop'}</button>`:''}
+ ${run?'':`<select id="pomw" aria-label="Focus length">${[15,20,25,30,45,50,60,90].map(x=>`<option value="${x}" ${x===(S.set.pw||25)?'selected':''}>${x} min focus</option>`).join('')}</select>`}</div></div>
+ <div class="pomlog"><b>${tot} min</b><span class="small muted">focused today</span>${ORD.filter(i=>m[i]>=1).map(i=>`<div class="small">${esc(SUBJ[i])} · ${Math.round(m[i])} min</div>`).join('')}</div></div></div>`}
+async function pomNote(p){const LN=plug('LocalNotifications');if(!LN)return;try{await LN.cancel({notifications:[{id:2}]})}catch(e){}
+ if(!p||!p.end)return;let perm=await LN.checkPermissions().catch(()=>({display:'denied'}));if(perm.display!=='granted')perm=await LN.requestPermissions().catch(()=>({display:'denied'}));if(perm.display!=='granted')return;
+ LN.schedule({notifications:[{id:2,title:p.m==='w'?'Focus session done':'Break is over',body:p.m==='w'?'Well done. Take a short break.':'Time to focus again.',schedule:{at:new Date(p.end),allowWhileIdle:true}}]}).catch(()=>{})}
+function beep(){try{const A=window.AudioContext||window.webkitAudioContext,a=new A();[0,.35,.7].forEach(t=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,a.currentTime+t);g.gain.exponentialRampToValueAtTime(.3,a.currentTime+t+.02);g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+t+.3);o.connect(g).connect(a.destination);o.start(a.currentTime+t);o.stop(a.currentTime+t+.32)})}catch(e){}try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+function pomAct(id){const p=POM(),now=Date.now();
+ if(id==='pomgo'){if(p.m!=='b'){const sel=$('#poms');p.s=sel?+sel.value:ui.sub}p.end=now+(p.left||pomLen(p.m));p.st=now;delete p.left}
+ else if(id==='pomp'){if(p.m==='w')credit(p.s,now-p.st);p.left=Math.max(1000,p.end-now);delete p.end}
+ else if(id==='pomx'){if(p.end&&p.m==='w')credit(p.s,now-p.st);setPom({m:'w',s:p.s});pomNote(null);render();return}
+ setPom(p);pomNote(p.end?p:null);render()}
+function pomTick(){const p=POM();if(!p.end)return;const el=$('#pomt');if(Date.now()<p.end){if(el)el.textContent=fmtPom(p);return}
+ if(p.m==='w'){credit(p.s,p.end-p.st);setPom({m:'b',s:p.s});toast(`Focus done: ${S.set.pw||25} min of ${SUBJ[p.s]||'study'} added to today. Take a break.`)}else{setPom({m:'w',s:p.s});toast('Break over. Ready for the next focus session.')}
+ if(!document.hidden)beep();if(ui.v==='today'&&!busyInput())render();else if(ui.v==='log')render()}
+if(!READER)setInterval(pomTick,1000);
+
+/* ---- weekly backup reminder and full backup (includes notes, writing, pictures) ---- */
+async function kvKeys(pre){try{const d=await idb();return await new Promise(res=>{const q=d.transaction('kv').objectStore('kv').getAllKeys();q.onsuccess=()=>res(q.result.filter(k=>typeof k==='string'&&k.startsWith(pre)));q.onerror=()=>res([])})}catch(e){return[]}}
+async function backupText(){const ink={},img={};
+ for(const k of await kvKeys('ink:')){const v=await iget('kv',k).catch(()=>null);if(v&&v.st&&v.st.length)ink[k.slice(4)]=v}
+ for(const k of await kvKeys('img:')){const v=await iget('kv',k).catch(()=>null);if(v&&v.b)img[k.slice(4)]={t:v.t,d:b64(v.b)}}
+ return JSON.stringify({app:'mbbs-log',v:2,p:S.p,v2:S.v,c:S.c,a:S.a,hl:S.hl,bm:S.bm,n:S.n,m:S.m,bx:S.bx,set:S.set,boards:await allBoards(),ink,img})}
+async function doBackup(msgEl){const name='mbbs-log-backup-'+today()+'.json';
+ try{await saveFile(name,await backupText(),'application/json');S.set.lb=today();save();if(msgEl)msgEl.textContent='Backup saved.';
+  const LN=plug('LocalNotifications');if(LN){const at=new Date();at.setDate(at.getDate()+7);at.setHours(18,0,0,0);LN.cancel({notifications:[{id:3}]}).catch(()=>{}).then(()=>LN.schedule({notifications:[{id:3,title:'Back up MBBS Log',body:'It has been a week. Save a backup so your progress is safe.',schedule:{at,allowWhileIdle:true}}]})).catch(()=>{})}
+  if(ui.v==='today')render()}
+ catch(x){if(msgEl)msgEl.textContent='Could not save the backup.';else toast('Could not save the backup')}}
+function backupCard(){const has=Object.keys(S.p).length||Object.keys(S.n).length||Object.keys(S.hl).length;if(!has)return'';const lb=S.set.lb,ago=lb?dayDiff(lb,today()):null;if(lb&&ago<7)return'';
+ return `<div class="card warn"><h2>Back up your progress</h2><p class="small" style="margin:0 0 10px">${lb?`Your last backup was ${ago} days ago.`:'You have never saved a backup.'} If this ${/iPad|Mac/.test(navigator.userAgent)?'iPad':'device'} is reset or the app is removed, your ticks, revisions, notes and writing would be lost. Save the file to Files, Drive or WhatsApp.</p><button class="btn pri" id="bkn">Save backup now</button></div>`}
+async function mergeBackup(o){
+ Object.assign(S.n,o.n||{});
+ for(const [d,m] of Object.entries(o.m||{})){const c=S.m[d]||(S.m[d]={});for(const [s,v] of Object.entries(m))c[s]=Math.max(c[s]||0,v)}
+ for(const [n,x] of Object.entries(o.bx||{})){const c=BX(n);Object.assign(c.hid,x.hid||{});for(const [pg,a] of Object.entries(x.ins||{})){const cur=c.ins[pg]||(c.ins[pg]=[]);for(const it of a)if(!cur.some(y=>y.id===it.id))cur.push(it)}}
+ for(const [k,v] of Object.entries(o.ink||{})){const cur=await iget('kv','ink:'+k).catch(()=>null);if(!cur||!cur.st||!cur.st.length){await iput('kv','ink:'+k,v).catch(()=>{});INKC.delete(k)}}
+ for(const [k,v] of Object.entries(o.img||{})){const cur=await iget('kv','img:'+k).catch(()=>null);if(!cur)await iput('kv','img:'+k,{t:v.t,b:unb64(v.d)}).catch(()=>{})}}
 
 /* ---------- events ---------- */
 const main=$('#main');
 main.addEventListener('click',async e=>{const a=e.target.closest('a[data-psub]');if(a)ui.psub=+a.dataset.psub;
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.open){openAns(b.dataset.open);return}
+ if(b.dataset.note){ui.nk=ui.nk===b.dataset.note?null:b.dataset.note;render();const t=document.querySelector('textarea[data-nt]');if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}return}
+ if(b.dataset.ndone){ui.nk=null;render();return}
+ if(b.id==='nexp'){const m=$('#nmsg');m.textContent='Making the PDF…';b.disabled=true;
+  try{const pages=await notesPdf(ui.sub),blob=await makePdf(pages);ui.pdf={s:ui.sub,pages:pages.length,blob,name:SUBJ[ui.sub].replace(/[^A-Za-z0-9]+/g,'-')+'-my-notes-'+today()+'.pdf'};render();toast('PDF ready: tap “Save / share PDF”')}
+  catch(x){m.textContent='Could not make the PDF.';b.disabled=false}return}
+ if(b.id==='nshare'&&ui.pdf){try{await shareBlob(ui.pdf.name,ui.pdf.blob)}catch(x){toast('Could not save the PDF')}return}
+ if(b.dataset.bsr){openBookAt(b.dataset.bsr,+b.dataset.pg,norm(ui.bq||'').trim().split(' ').filter(Boolean));return}
+ if(b.id==='bkn'){doBackup(null);return}
+ if(b.id==='pomgo'||b.id==='pomp'||b.id==='pomx'){pomAct(b.id);return}
  if(b.dataset.seg){const k=b.dataset.seg,i=+b.dataset.i;ui[k]=i;ui.lim=200;if(k==='uni'){S.set.uni=i;save()}render();return}
  if(b.dataset.sub){ui.sub=+b.dataset.sub;fixTyp();ui.open.clear();ui.lim=200;ui.psub=ui.sub;render();return}
  if(b.dataset.go){ui.sub=+b.dataset.go;ui.psub=ui.sub;fixTyp();ui.open.clear();location.hash='questions';return}
@@ -744,7 +980,7 @@ main.addEventListener('click',async e=>{const a=e.target.closest('a[data-psub]')
  if(b.id==='inst'&&installEvt){installEvt.prompt();installEvt=null;return}
  if(b.id==='ics')return ics();
  if(b.id==='remtog'){S.set.rem=S.set.rem?0:1;save();const ok=await scheduleReminder(false);if(!ok&&S.set.rem){S.set.rem=0;save();toast('Allow notifications for MBBS Log in Android settings')}render();return}
- if(b.id==='bexp'){const name='mbbs-log-backup-'+today()+'.json';try{await saveFile(name,JSON.stringify({app:'mbbs-log',v:1,p:S.p,v2:S.v,c:S.c,a:S.a,hl:S.hl,bm:S.bm,set:S.set,boards:await allBoards()}),'application/json');$('#bm').textContent='Backup saved.'}catch(x){$('#bm').textContent='Could not save the backup.'}return}
+ if(b.id==='bexp'){$('#bm').textContent='Saving…';await doBackup($('#bm'));return}
  if(b.id==='bimp'){$('#impf').click();return}
 });
 $('#impf').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -753,19 +989,25 @@ $('#impf').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
   for(const [k,a] of Object.entries(o.a||{}))if(!S.a[k])S.a[k]={f:'',pg:a.pg,n:a.n};
   Object.assign(S.hl,o.hl||{});Object.assign(S.bm,o.bm||{});
   for(const [si,bd] of Object.entries(o.boards||{})){if(!bd||!Array.isArray(bd.pages))continue;const cur=await boardOf(+si);const empty=cur.pages.every(p=>!p.st.length);BD.cache[+si]=empty?bd:{pages:[...cur.pages,...bd.pages]};await iput('kv','board:'+si,BD.cache[+si]).catch(()=>{})}
+  await mergeBackup(o);INKC.clear();
   if(o.set){S.set={...S.set,...o.set,rem:S.set.rem}}save();toast('Backup loaded');render();}
  catch(x){toast('That file is not an MBBS Log backup')}});
 main.addEventListener('change',e=>{const c=e.target;
  if(c.matches('input[type=checkbox][data-k]'))mark(c.dataset.k,c.checked);
  else if(c.id==='rt'){S.set.rt=c.value;save();if(S.set.rem)scheduleReminder(true).then(()=>render())}
  else if(c.id==='psub'){ui.psub=+c.value;render()}
+ else if(c.id==='exd'){S.set.ex=c.value||null;save();render()}
+ else if(c.id==='pomw'){S.set.pw=+c.value;save();render()}
+ else if(c.id==='bkss'){ui.bqs=+c.value;bookSearch()}
 
  else if(c.dataset.fs){const f=S.f[c.dataset.fs];if(f){f.s=+c.value;save();render()}}
  else if(c.dataset.fu){const f=S.f[c.dataset.fu];if(f){f.u=+c.value;save();render()}}});
 main.addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('details.ch'))return;const ci=d.dataset.ci;
  if(d.open&&!ui.open.has(ci)){ui.open.add(ci);render()}else if(!d.open)ui.open.delete(ci)},true);
-let st;main.addEventListener('input',e=>{if(e.target.id==='qs'){clearTimeout(st);st=setTimeout(()=>{ui.q=e.target.value;ui.lim=200;const pos=e.target.selectionStart;render();const n=$('#qs');n.focus();n.setSelectionRange(pos,pos)},250)}});
-main.addEventListener('submit',e=>{if(e.target.id!=='addf')return;e.preventDefault();const x=$('#addx').value.trim();if(!x)return;
+let st,bst;main.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.nt){setNote(e.target.dataset.nt,e.target.value);return}
+ if(e.target.id==='bks'){clearTimeout(bst);ui.bq=e.target.value;bst=setTimeout(bookSearch,500);return}
+ if(e.target.id==='qs'){clearTimeout(st);st=setTimeout(()=>{ui.q=e.target.value;ui.lim=200;const pos=e.target.selectionStart;render();const n=$('#qs');n.focus();n.setSelectionRange(pos,pos)},250)}});
+main.addEventListener('submit',e=>{if(e.target.id==='bksf'){e.preventDefault();clearTimeout(bst);ui.bq=$('#bks').value;$('#bks').blur();bookSearch();return}if(e.target.id!=='addf')return;e.preventDefault();const x=$('#addx').value.trim();if(!x)return;
  const id=Date.now().toString(36);S.c[id]={s:ui.sub,t:+$('#addt').value,x};save();ui.open.add('own');toast('Question added');render()});
 async function ics(){const m=$('#icsm'),[h,mi]=(S.set.rt||'20:00').split(':'),now=new Date();
  const body=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MBBS study log//EN','BEGIN:VEVENT','UID:mbbs-revise-'+now.getTime()+'@studylog','DTSTAMP:'+now.toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+today().replace(/-/g,'')+'T'+h+mi+'00','DURATION:PT30M','RRULE:FREQ=DAILY',
@@ -780,11 +1022,12 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&QS.length
 (async()=>{
  await loadState();applyTheme();
  try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist()}catch(e){}
- if(!NATIVE&&'serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
- try{const d=await (await fetch('questions.json?v=2.2')).json();
+ if(!READER&&!NATIVE&&'serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+ try{const d=await (await fetch('questions.json?v=2.3')).json();
   SUBJ=d.subjects;ORD=d.order||SUBJ.map((_,i)=>i);CH=d.chapters;if(!ORD.includes(ui.sub))ui.sub=ORD[0];ui.psub=ui.sub;
   for(const [k,u,c,t,x,y] of d.q){const s=CH[c][0];let q=QK.get(k);if(!q){q={k,s,t,x,ch:[-1,-1],y:[[],[]]};QK.set(k,q);QS.push(q)}if(q.ch[u]<0)q.ch[u]=c;q.y[u]=y?y.split(' '):[];}
  }catch(e){$('#main').innerHTML='<div class="empty">The question bank could not load. Close and reopen the app.</div>';return}
+ if(READER){document.body.classList.add('reader');V.full=true;V.two=false;const m=/r=([^:]*):(\d+)/.exec(decodeURIComponent(location.hash));render();const fid=m&&S.f[m[1]]?m[1]:Object.keys(S.f)[0];if(fid)openBookAt(fid,m?+m[2]:1);else{showV();vMsg('No books yet.')}return}
  route();if(S.set.rem)scheduleReminder(true);
  /* finish reading any book that was interrupted */
  for(const [id,f] of Object.entries(S.f))if(!f.pg||f.tv!==TXV){jobs.set(id,{n:f.n,s:f.s,u:f.u,msg:'Reading pages…',short:'Reading…',pc:60});rdQ=rdQ.then(()=>readBook(id,f))}

@@ -133,6 +133,28 @@ th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:60
 .nb canvas{width:100%;max-width:150px;height:auto;aspect-ratio:150/212;border-radius:4px 12px 12px 4px;box-shadow:-5px 0 0 var(--btn),0 3px 12px rgba(0,0,0,.14);background:#fffdf8}
 .nb:active canvas{transform:scale(.97)}.nb b{font-size:.95rem;text-align:center}
 body.noscroll{overflow:hidden}
+.tg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px;margin-bottom:16px}
+.card.warn{background:var(--hot2);margin-bottom:16px}.card.warn h2{color:var(--hot)}
+.exg{display:flex;gap:16px;align-items:center}.ring{width:96px;height:96px;flex:none}.ring circle{fill:none;stroke:var(--bg);stroke-width:10}.ring .fg{stroke:var(--tl);stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset .4s}
+.ring text{text-anchor:middle;dominant-baseline:middle;font-size:24px;font-weight:700;fill:var(--ink)}.ring text.s{font-size:12px;font-weight:600;fill:var(--mut)}
+.pomg{display:flex;gap:14px;justify-content:space-between;flex-wrap:wrap}.pomt{font-size:46px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:1px;margin:4px 0 8px;line-height:1.1}
+.pom.run .pomt{color:var(--tl)}.pomlog{min-width:120px;text-align:right}.pomlog b{display:block;font-size:26px}
+.q .nbt{background:var(--bg);color:var(--tl);cursor:pointer}.q .nbt.has{background:var(--tl2);border-color:transparent}
+.q .qnote,.q .npv{grid-column:2}.qnote textarea,#vnt{width:100%;min-height:110px;border:1px solid var(--rule);border-radius:12px;padding:10px;font:inherit;font-size:15px;line-height:1.45;background:var(--bg);color:var(--ink);resize:vertical}
+.npv{background:var(--tl2);border:0;border-left:4px solid var(--btn);border-radius:8px;padding:8px 10px;margin-top:6px;text-align:left;font-size:14px;line-height:1.45;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.vnote{display:none;padding:8px 12px;border-top:1px solid var(--rule);background:var(--bg)}.vnote.on{display:block}.vnote #vnt{min-height:90px;max-height:30vh}
+.vbar .ic.has::after{content:'';position:absolute;width:8px;height:8px;border-radius:50%;background:var(--hot);margin:-14px 0 0 14px}
+.sres{display:block;width:100%;text-align:left;background:var(--bg);border:1px solid var(--rule);border-radius:12px;padding:9px 12px;margin-top:6px;font-size:15px;color:var(--ink)}.sres .small{display:block;margin-top:3px;line-height:1.4}.sres mark{background:#ffe066;color:#111;border-radius:3px;padding:0 2px}
+.pg canvas.ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.vpage.wron{touch-action:none}
+.pg.ins{background:#fffdf8}.insx{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(0,0,0,.08);color:#555;font-size:15px;z-index:2}
+.pg.hid{height:46px!important;background:transparent;box-shadow:none;border:1px dashed var(--rule);border-radius:10px}.hidbar{display:flex;align-items:center;justify-content:space-between;height:100%;padding:0 6px 0 14px;font-size:14px;color:var(--mut)}
+.vtools .wsz{width:36px;height:36px;border-radius:50%;border:0;background:none;display:grid;place-items:center;padding:0}.vtools .wsz.on{background:var(--tl2)}.vtools .wsz i{display:block;border-radius:50%}
+#v2f{display:none;position:fixed;top:0;right:0;bottom:0;width:50%;height:100%;border:0;border-left:3px solid var(--rule);z-index:23;background:var(--bg)}
+body.dual #v2f{display:block}body.dual .viewer{left:0!important;right:50%!important;width:auto!important;border-left:0;z-index:22}
+@media(max-width:700px){body.dual .viewer{right:0!important;bottom:50%!important;height:auto!important}#v2f{top:50%;left:0;width:100%;height:50%;border-left:0;border-top:3px solid var(--rule)}}
+body.reader .shell,body.reader nav.tabs,body.reader .jobbar,body.reader #vfull{display:none!important}body.reader .viewer{left:0!important;width:auto!important;border-left:0}
+#rbk{min-height:32px;max-width:100%;font-size:14px;border-radius:9px}
+
 #bed{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;background:light-dark(#e9edf0,#1a1f22);height:100dvh}#bed.on{display:flex}
 #btop{background:var(--bg);border-bottom:1px solid var(--rule);padding:6px 10px calc(4px);padding-top:max(6px,env(safe-area-inset-top));display:flex;flex-direction:column;gap:4px}
 .brow{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;min-height:40px}.brow::-webkit-scrollbar{display:none}
@@ -140,8 +162,8 @@ body.noscroll{overflow:hidden}
 .bi{min-width:38px;height:38px;border-radius:10px;border:0;background:none;color:var(--ink);font-size:1.25rem;display:grid;place-items:center;flex:none;padding:0 6px}
 .bi:disabled{opacity:.3}.bi.on{background:var(--tl2);color:var(--tl)}.bi svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 .bdiv{width:1px;height:26px;background:var(--rule);flex:none;margin:0 4px}
-.bdot{width:28px;height:28px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--rule);padding:0;flex:none;position:relative}
-.bdot.on{box-shadow:0 0 0 2px var(--ink)}.bdot.pick{background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);overflow:hidden}.bdot.pick input{opacity:0;position:absolute;inset:0;width:100%;height:100%}
+#btop .bdot{margin:0;width:28px;height:28px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--rule);padding:0;flex:none;position:relative}
+#btop .bdot.on{box-shadow:0 0 0 2px var(--ink)}#btop .bdot.pick{background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);overflow:hidden}#btop .bdot.pick input{opacity:0;position:absolute;inset:0;width:100%;height:100%}
 .bsz{width:32px;height:32px;border-radius:50%;border:0;background:none;display:grid;place-items:center;flex:none;padding:0}.bsz i{display:block;border-radius:50%;background:var(--ink);border:1px solid var(--mut)}.bsz.on{background:var(--tl2)}
 #bfing,#bpgn{white-space:nowrap;flex:none}#bpaper{height:34px;border-radius:9px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:inherit;padding:0 6px;flex:none}
 #bstage{flex:1;position:relative;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -158,7 +180,7 @@ body.noscroll{overflow:hidden}
 .vbar .ic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}.vbar .ic.act{background:var(--btn);color:var(--bti)}.pg .pn{position:absolute;inset:0;display:grid;place-items:center;color:#aab;font-size:22px;font-weight:600}
 .vmsg{padding:30px 20px;text-align:center;color:var(--mut);line-height:1.6}
 .vbar{display:flex;gap:6px;align-items:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--rule);flex-wrap:wrap;background:var(--bg)}
-.vbar .ic{width:44px;height:44px;border-radius:50%;border:0;background:var(--soft);font-size:18px}
+.vbar .ic{position:relative;width:44px;height:44px;border-radius:50%;border:0;background:var(--soft);font-size:18px}
 .vbar input{width:64px;text-align:center;min-height:40px;padding:4px}.vbar .sp{flex:1}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;display:none;gap:12px;align-items:center;z-index:40;max-width:92vw}
 #toast button{background:none;border:0;color:var(--btn);font-weight:700;text-decoration:underline}
@@ -193,11 +215,14 @@ textarea{width:100%;min-height:90px}
  <div class="vsrc" id="vsrc"></div>
  <div class="vpage" id="vpage"></div>
  <div class="vtools" id="vtools"></div>
+ <div class="vnote" id="vnote"><textarea id="vnt" placeholder="My note for this question — saved as you type. All notes of a subject can be made into one PDF from the Questions tab."></textarea></div>
  <div class="vbar" id="vbar"></div>
 </section>
 <section id="bed" aria-label="Notebook"><div id="btop"></div><div id="bstage"><div id="bpage"><canvas id="bcv"></canvas><canvas id="blive"></canvas></div></div><div id="bov"></div></section>
+<iframe id="v2f" title="Second book"></iframe>
+<input type="file" id="imgf" accept="image/*" hidden>
 <div id="toast"><span id="tmsg"></span><button id="tundo">Undo</button></div>
 <input type="file" id="impf" accept="application/json,.json" hidden>
-<script src="app.js?v=2.2"></script>
+<script src="app.js?v=2.3"></script>
 </body>
 </html>
