@@ -1,4 +1,4 @@
-const APPV='2.0';
+const APPV='2.1';
 /* Final MBBS Study Log — offline app. Everything is stored on this device. */
 {
 const $=s=>document.querySelector(s);
@@ -303,56 +303,137 @@ async function refreshUsage(){try{if(navigator.storage&&navigator.storage.estima
  if(ui.v==='books'&&!busyInput())render();}
 const busyInput=()=>{const a=document.activeElement;return a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=='checkbox'&&a.type!=='file'};
 /* ---------- scribble board: one notebook per subject, kept on this device ---------- */
-const INK=['#1f2933','#e03131','#1971c2','#2f9e44','#9c36b5','#f08c00'],PEN=[2,4,8],BRATIO=1.35;
-const BD={cache:{},drawing:false,c:0,w:1,er:false,pg:0,undo:[]};
+/* ---------- scribble notebooks: one per subject, full-screen editor (pen, highlighter, eraser, paper styles) ---------- */
+const INK=['#1f2933','#e03131','#1971c2','#2f9e44','#9c36b5','#f08c00','#0c8599','#c2255c'];
+const SIZES=[0.5,0.8,1.2,1.8,2.6,4,6];          // pen sizes (px on a 800 px wide page)
+const HSIZES=[8,12,18,26];                      // highlighter sizes
+const ESIZES=[8,16,28,44];                      // eraser sizes
+const PAPERS=[['ruled','Ruled'],['grid','Grid'],['dots','Dotted'],['blank','Blank']];
+const BRATIO=1.414,REFW=800;
+const BD={cache:{},si:null,pg:0,undo:[],redo:[],open:false,pen:false,
+ tool:'p',col:INK[0],sz:2,hsz:1,esz:1,hcol:'#ffd43b',finger:true,
+ z:1,x:0,y:0,W:0};
+try{Object.assign(BD,JSON.parse(localStorage.getItem('mbbsBoardTools')||'{}'),{open:false,z:1,x:0,y:0})}catch(e){}
+const saveTools=()=>{try{localStorage.setItem('mbbsBoardTools',JSON.stringify({tool:BD.tool,col:BD.col,sz:BD.sz,hsz:BD.hsz,esz:BD.esz,hcol:BD.hcol,finger:BD.finger,pen:BD.pen}))}catch(e){}};
 async function boardOf(si){if(BD.cache[si])return BD.cache[si];let b=null;try{b=await iget('kv','board:'+si)}catch(e){}
- if(!b||!Array.isArray(b.pages)||!b.pages.length)b={pages:[{st:[]}]};return BD.cache[si]=b}
-let bdT=null;function saveBoard(si){clearTimeout(bdT);bdT=setTimeout(()=>iput('kv','board:'+si,BD.cache[si]).catch(()=>toast('Could not save the board — storage is full')),400)}
-function vBoard(){const si=ui.bs??ORD[0];ui.bs=si;const b=BD.cache[si],n=b?b.pages.length:1;if(BD.pg>=n)BD.pg=n-1;
- return `<h2>Scribble board</h2><p class="small muted" style="margin:-4px 0 12px">Write difficult words, spellings and quick diagrams. Each subject has its own notebook, saved on this device.</p>
- <div class="subs bsubs" style="margin-bottom:10px">${ORD.map(i=>`<button data-bsub="${i}" class="${i===si?'on':''}">${esc(SUBJ[i])}</button>`).join('')}</div>
- <div class="btools">${INK.map((c,i)=>`<button class="dot ${!BD.er&&i===BD.c?'on':''}" data-ink="${i}" style="background:${c}" aria-label="Ink ${i+1}"></button>`).join('')}
- <span class="sep"></span>${PEN.map((w,i)=>`<button class="pw ${i===BD.w?'on':''}" data-pw="${i}" aria-label="Pen size ${i+1}"><i style="width:${w+4}px;height:${w+4}px"></i></button>`).join('')}
- <span class="sep"></span><button class="btn sm ${BD.er?'pri':''}" id="ber">Eraser</button><button class="btn sm" id="bundo">Undo</button><button class="btn sm" id="bclr">Clear page</button></div>
- <div class="bwrap"><canvas id="bcv"></canvas></div>
- <div class="bpages"><button class="btn sm" id="bprev" ${BD.pg<=0?'disabled':''}>‹</button><span class="small">Page ${BD.pg+1} of ${n}</span><button class="btn sm" id="bnext" ${BD.pg>=n-1?'disabled':''}>›</button>
- <button class="btn sm pri" id="badd">+ New page</button>${n>1?'<button class="btn sm" id="bdel">Delete page</button>':''}</div>`}
-async function initBoard(){const si=ui.bs,b=await boardOf(si);if(ui.v!=='board'||ui.bs!==si)return;
- if(BD.pg>=b.pages.length)BD.pg=b.pages.length-1;const cv=$('#bcv');if(!cv)return;
- const info=document.querySelector('.bpages span');if(info)info.textContent=`Page ${BD.pg+1} of ${b.pages.length}`;
- const wrap=cv.parentElement,ch=document.querySelector('.bsubs'),tl=document.querySelector('.btools'),wide=innerWidth>=900;
- const above=ch&&tl?tl.getBoundingClientRect().bottom-ch.getBoundingClientRect().top+10:120,avail=Math.max(260,innerHeight-above-(wide?0:72)-62-12);
- const W=Math.min(wrap.clientWidth,avail/BRATIO),H=W*BRATIO,dpr=Math.min(2,devicePixelRatio||1);
- cv.style.width=W+'px';cv.style.height=H+'px';cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
- if(BD.fresh&&ch){BD.fresh=false;scrollTo(0,Math.max(0,ch.getBoundingClientRect().top+scrollY-8))}
- const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
- const page=()=>b.pages[BD.pg];
- const line=(st)=>{const p=st.p;g.strokeStyle=INK[st.c]||INK[0];g.lineWidth=st.w*W;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(p[0]*W,p[1]*W);
-  if(p.length<=2){g.lineTo(p[0]*W+.1,p[1]*W)}else{for(let i=2;i<p.length-2;i+=2){const mx=(p[i]+p[i+2])/2,my=(p[i+1]+p[i+3])/2;g.quadraticCurveTo(p[i]*W,p[i+1]*W,mx*W,my*W)}g.lineTo(p[p.length-2]*W,p[p.length-1]*W)}g.stroke()};
- const paint=()=>{g.clearRect(0,0,W,H);g.fillStyle='#fffdf7';g.fillRect(0,0,W,H);g.strokeStyle='#e7eef3';g.lineWidth=1;for(let y=W*.08;y<H;y+=W*.06){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
-  page().st.forEach(line)};
- paint();BD.paint=paint;
- let cur=null;const pt=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/W,(e.clientY-r.top)/W]};
- const snap=()=>{BD.undo.push({si,pg:BD.pg,st:page().st.slice()});if(BD.undo.length>40)BD.undo.shift()};
- const erase=q=>{const r=.025,before=page().st.length;page().st=page().st.filter(st=>{for(let i=0;i<st.p.length;i+=2)if(Math.hypot(st.p[i]-q[0],st.p[i+1]-q[1])<r)return false;return true});if(page().st.length!==before){paint();saveBoard(si)}};
- cv.onpointerdown=e=>{if(!e.isPrimary)return;e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}BD.drawing=true;snap();const q=pt(e);
-  if(BD.er){cur={er:1};erase(q);return}cur={c:BD.c,w:PEN[BD.w]/W*(e.pointerType==='pen'?1:1),p:[+q[0].toFixed(4),+q[1].toFixed(4)]};page().st.push(cur);line(cur)};
- cv.onpointermove=e=>{if(!cur)return;const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
-  for(const ev of evs){const q=pt(ev);if(cur.er){erase(q);continue}const p=cur.p,lx=p[p.length-2],ly=p[p.length-1];if(Math.hypot(q[0]-lx,q[1]-ly)<.002)continue;
-   g.strokeStyle=INK[cur.c];g.lineWidth=cur.w*W;g.lineCap='round';g.beginPath();g.moveTo(lx*W,ly*W);g.lineTo(q[0]*W,q[1]*W);g.stroke();p.push(+q[0].toFixed(4),+q[1].toFixed(4))}};
- cv.onpointerup=cv.onpointercancel=()=>{if(!cur)return;const er=cur.er;cur=null;BD.drawing=false;if(!er){paint();saveBoard(si)}};}
-$('#main').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||ui.v!=='board')return;const si=ui.bs;
- if(b.dataset.bsub!=null){ui.bs=+b.dataset.bsub;BD.pg=0;await boardOf(ui.bs);render();return}
- if(b.dataset.ink!=null){BD.c=+b.dataset.ink;BD.er=false;render();return}
- if(b.dataset.pw!=null){BD.w=+b.dataset.pw;BD.er=false;render();return}
- const bd=await boardOf(si);
- if(b.id==='ber'){BD.er=!BD.er;render()}
- else if(b.id==='bundo'){for(let i=BD.undo.length-1;i>=0;i--){const u=BD.undo[i];if(u.si===si){BD.undo.splice(i,1);BD.pg=Math.min(u.pg,bd.pages.length-1);bd.pages[BD.pg].st=u.st;saveBoard(si);render();return}}toast('Nothing to undo')}
- else if(b.id==='bclr'){if(!bd.pages[BD.pg].st.length)return;if(!confirm('Clear everything on this page?'))return;BD.undo.push({si,pg:BD.pg,st:bd.pages[BD.pg].st.slice()});bd.pages[BD.pg].st=[];saveBoard(si);render()}
- else if(b.id==='bprev'){BD.pg=Math.max(0,BD.pg-1);render()}
- else if(b.id==='bnext'){BD.pg=Math.min(bd.pages.length-1,BD.pg+1);render()}
- else if(b.id==='badd'){bd.pages.push({st:[]});BD.pg=bd.pages.length-1;saveBoard(si);render()}
- else if(b.id==='bdel'){if(!confirm('Delete this page of the board?'))return;bd.pages.splice(BD.pg,1);BD.pg=Math.max(0,BD.pg-1);BD.undo=BD.undo.filter(u=>u.si!==si);saveBoard(si);render()}});
+ if(!b||!Array.isArray(b.pages)||!b.pages.length)b={pages:[{st:[],bg:'ruled'}]};return BD.cache[si]=b}
+let bdT=null;function saveBoard(si){clearTimeout(bdT);bdT=setTimeout(()=>iput('kv','board:'+si,BD.cache[si]).catch(()=>toast('Could not save the notebook — storage is full')),400)}
+
+/* drawing: coordinates are fractions of the page width, so pages look the same on phone and iPad */
+function paper(g,bg,W,H){g.fillStyle='#fffdf8';g.fillRect(0,0,W,H);
+ const s=W*.032;g.lineWidth=Math.max(1,W/900);
+ if(bg==='ruled'){g.strokeStyle='#dbe6ee';for(let y=W*.09;y<H;y+=s){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}g.strokeStyle='#f3c4c4';g.beginPath();g.moveTo(W*.08,0);g.lineTo(W*.08,H);g.stroke()}
+ else if(bg==='grid'){g.strokeStyle='#e3eaf0';for(let y=s;y<H;y+=s){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}for(let x=s;x<W;x+=s){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke()}}
+ else if(bg==='dots'){g.fillStyle='#c5d0d8';const r=Math.max(1,W/700);for(let y=s;y<H;y+=s)for(let x=s;x<W;x+=s){g.beginPath();g.arc(x,y,r,0,7);g.fill()}}}
+function stroke(g,st,W){const p=st.p,q=st.q,n=p.length/2;if(!n)return;const col=st.k||INK[st.c]||INK[0],w=st.w*W;
+ g.save();g.strokeStyle=col;g.fillStyle=col;g.lineCap=st.t==='h'?'butt':'round';g.lineJoin='round';if(st.t==='h'){g.globalAlpha=.32;g.globalCompositeOperation='multiply'}
+ const X=i=>p[2*i]*W,Y=i=>p[2*i+1]*W;
+ if(n===1){g.beginPath();g.arc(X(0),Y(0),w/2,0,7);g.fill();g.restore();return}
+ if(!q||st.t==='h'){g.lineWidth=w;g.beginPath();g.moveTo(X(0),Y(0));for(let i=1;i<n-1;i++)g.quadraticCurveTo(X(i),Y(i),(X(i)+X(i+1))/2,(Y(i)+Y(i+1))/2);g.lineTo(X(n-1),Y(n-1));g.stroke()}
+ else{let mx=X(0),my=Y(0);for(let i=1;i<n;i++){const nx=i<n-1?(X(i)+X(i+1))/2:X(i),ny=i<n-1?(Y(i)+Y(i+1))/2:Y(i);
+   g.lineWidth=w*(.35+.9*(q[i]??.5));g.beginPath();g.moveTo(mx,my);g.quadraticCurveTo(X(i),Y(i),nx,ny);g.stroke();mx=nx;my=ny}}
+ g.restore()}
+function paintPage(g,page,W,H){paper(g,page.bg||'ruled',W,H);for(const st of page.st)stroke(g,st,W)}
+
+/* ---- notebook shelf (Board tab) ---- */
+function vBoard(){return `<h2>Notebooks</h2><p class="small muted" style="margin:-4px 0 14px">One notebook per subject for difficult words, spellings and diagrams. Works with Apple Pencil: once the pencil is used, your hand and fingers only move and zoom the page.</p>
+ <div class="shelf">${ORD.map(i=>{const b=BD.cache[i];return `<button class="nb" data-nb="${i}"><canvas data-th="${i}" width="150" height="212"></canvas><b>${esc(SUBJ[i])}</b><span class="small muted">${b?b.pages.length+' page'+(b.pages.length>1?'s':''):'…'}</span></button>`}).join('')}</div>`}
+async function initBoard(){for(const i of ORD){const b=await boardOf(i);if(ui.v!=='board')return;const c=document.querySelector(`canvas[data-th="${i}"]`);if(!c)continue;
+ const g=c.getContext('2d');paintPage(g,b.pages[0],c.width,c.height);const s=c.parentElement.querySelector('span');if(s)s.textContent=b.pages.length+' page'+(b.pages.length>1?'s':'')}}
+$('#main').addEventListener('click',e=>{const b=e.target.closest('[data-nb]');if(b&&ui.v==='board')openNB(+b.dataset.nb)});
+
+/* ---- full-screen editor ---- */
+const bed=$('#bed'),stage=$('#bstage'),bpage=$('#bpage'),bcv=$('#bcv'),blive=$('#blive');
+async function openNB(si,pg=0){BD.si=si;const b=await boardOf(si);BD.pg=Math.min(pg,b.pages.length-1);BD.undo=[];BD.redo=[];BD.open=true;
+ bed.classList.add('on');document.body.classList.add('noscroll');bTop();fitWidth();}
+function closeNB(){BD.open=false;bed.classList.remove('on');document.body.classList.remove('noscroll');$('#bov').classList.remove('on');if(ui.v==='board')render()}
+const curPage=()=>BD.cache[BD.si].pages[BD.pg];
+function fitWidth(){const sw=stage.clientWidth,pad=sw>700?28:10;BD.W=sw-pad*2;BD.z=1;BD.x=pad;BD.y=pad;layout();paintAll()}
+function fitPage(){const sw=stage.clientWidth,sh=stage.clientHeight,pad=14,W=Math.min(sw-pad*2,(sh-pad*2)/BRATIO);BD.W=W;BD.z=1;BD.x=(sw-W)/2;BD.y=pad;layout();paintAll()}
+function layout(){const w=BD.W*BD.z,h=w*BRATIO;bpage.style.width=w+'px';bpage.style.height=h+'px';bpage.style.transform=`translate(${BD.x}px,${BD.y}px)`;}
+function paintAll(){const w=BD.W*BD.z,h=w*BRATIO;let d=Math.min(3,devicePixelRatio||1);const max=16e6;if(w*h*d*d>max)d=Math.sqrt(max/(w*h));
+ for(const c of [bcv,blive]){c.width=Math.round(w*d);c.height=Math.round(h*d)}
+ const g=bcv.getContext('2d');g.setTransform(1,0,0,1,0,0);paintPage(g,curPage(),bcv.width,bcv.height);blive.getContext('2d').clearRect(0,0,blive.width,blive.height);
+ const info=$('#bpgn');if(info)info.textContent=`${BD.pg+1} / ${BD.cache[BD.si].pages.length}`;}
+function bTop(){const b=BD.cache[BD.si],t=BD.tool,sizes=t==='h'?HSIZES:t==='e'?ESIZES:SIZES,si=t==='h'?BD.hsz:t==='e'?BD.esz:BD.sz,col=t==='h'?BD.hcol:BD.col;
+ const ico={p:'<path d="M4 20l4-1 11-11-3-3L5 16z"/>',h:'<path d="M15 4l5 5-9 9H6v-5zM4 21h9"/>',e:'<path d="M8 20h12M5 15l9-9 5 5-8 8H8z"/>'};
+ $('#btop').innerHTML=`<div class="brow"><button class="bi" id="bclose" aria-label="Close notebook">✕</button><b class="bt">${esc(SUBJ[BD.si])}</b>
+  <button class="bi" id="bprev" aria-label="Previous page">‹</button><span id="bpgn" class="small">${BD.pg+1} / ${b.pages.length}</span><button class="bi" id="bnext" aria-label="Next page">›</button>
+  <button class="bi" id="badd" aria-label="New page" title="New page">＋</button><button class="bi" id="bovw" aria-label="All pages" title="All pages">▦</button>
+  <span class="bsp"></span><button class="bi" id="bundo" aria-label="Undo" ${BD.undo.length?'':'disabled'}>↶</button><button class="bi" id="bredo" aria-label="Redo" ${BD.redo.length?'':'disabled'}>↷</button></div>
+ <div class="brow">${['p','h','e'].map(k=>`<button class="bi tool ${t===k?'on':''}" data-tool="${k}" aria-label="${{p:'Pen',h:'Highlighter',e:'Eraser'}[k]}"><svg viewBox="0 0 24 24">${ico[k]}</svg></button>`).join('')}
+  <span class="bdiv"></span>${t==='e'?'':(t==='h'?HLC:INK).map(c=>`<button class="bdot ${c===col?'on':''}" data-col="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')+`<label class="bdot pick" aria-label="Any colour"><input type="color" id="bcol" value="${col}"></label>`}
+  <span class="bdiv"></span>${sizes.map((s,i)=>`<button class="bsz ${i===si?'on':''}" data-sz="${i}" aria-label="Size ${i+1}"><i style="width:${Math.round(t==='p'?3+s*2.2:4+s*.4)}px;height:${Math.round(t==='p'?3+s*2.2:4+s*.4)}px;${t!=='e'?'background:'+col:''}"></i></button>`).join('')}
+  <span class="bdiv"></span><select id="bpaper" aria-label="Paper">${PAPERS.map(([k,n])=>`<option value="${k}" ${(curPage().bg||'ruled')===k?'selected':''}>${n}</option>`).join('')}</select>
+  <button class="bi" id="bfit" title="Fit whole page">⤢</button><button class="btn sm ${BD.finger&&!BD.pen?'pri':''}" id="bfing" title="Draw with finger">${BD.pen?'Pencil only':BD.finger?'Finger draws':'Finger moves'}</button></div>`;}
+$('#btop').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const bk=BD.cache[BD.si];
+ if(b.id==='bclose')return closeNB();
+ if(b.id==='bprev'&&BD.pg>0){BD.pg--;bTop();fitWidth()}
+ else if(b.id==='bnext'&&BD.pg<bk.pages.length-1){BD.pg++;bTop();fitWidth()}
+ else if(b.id==='badd'){bk.pages.splice(BD.pg+1,0,{st:[],bg:curPage().bg||'ruled'});BD.pg++;saveBoard(BD.si);bTop();fitWidth();toast('New page added')}
+ else if(b.id==='bovw')overview();
+ else if(b.id==='bundo'||b.id==='bredo'){const from=b.id==='bundo'?BD.undo:BD.redo,to=b.id==='bundo'?BD.redo:BD.undo;const u=from.pop();if(!u)return;
+  const pg=bk.pages[u.pg];if(!pg)return;to.push({pg:u.pg,st:pg.st.slice()});pg.st=u.st;BD.pg=u.pg;saveBoard(BD.si);bTop();paintAll()}
+ else if(b.dataset.tool){BD.tool=b.dataset.tool;saveTools();bTop()}
+ else if(b.dataset.col){if(BD.tool==='h')BD.hcol=b.dataset.col;else BD.col=b.dataset.col;saveTools();bTop()}
+ else if(b.dataset.sz!=null){if(BD.tool==='h')BD.hsz=+b.dataset.sz;else if(BD.tool==='e')BD.esz=+b.dataset.sz;else BD.sz=+b.dataset.sz;saveTools();bTop()}
+ else if(b.id==='bfit'){if(BD.z===1&&Math.abs(BD.W-(stage.clientWidth-(stage.clientWidth>700?56:20)))<2)fitPage();else fitWidth()}
+ else if(b.id==='bfing'){if(BD.pen){BD.pen=false;BD.finger=true;toast('Finger drawing on (pencil-only mode off)')}else BD.finger=!BD.finger;saveTools();bTop()}});
+$('#btop').addEventListener('change',e=>{if(e.target.id==='bcol'){if(BD.tool==='h')BD.hcol=e.target.value;else BD.col=e.target.value;saveTools();bTop()}
+ if(e.target.id==='bpaper'){curPage().bg=e.target.value;saveBoard(BD.si);paintAll()}});
+function overview(){const bk=BD.cache[BD.si],ov=$('#bov');
+ ov.innerHTML=`<div class="ovh"><b>${esc(SUBJ[BD.si])} · ${bk.pages.length} pages</b><span class="bsp"></span><button class="btn sm" id="ovadd">＋ Page</button><button class="btn sm pri" id="ovx">Done</button></div>
+ <div class="ovg">${bk.pages.map((p,i)=>`<div class="ovp ${i===BD.pg?'on':''}"><button data-ovp="${i}"><canvas data-ovc="${i}" width="180" height="254"></canvas></button><div class="small">${i+1} <button class="lnk" data-ovd="${i}">Delete</button></div></div>`).join('')}</div>`;
+ ov.classList.add('on');bk.pages.forEach((p,i)=>{const c=ov.querySelector(`[data-ovc="${i}"]`);paintPage(c.getContext('2d'),p,c.width,c.height)})}
+$('#bov').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const bk=BD.cache[BD.si];
+ if(b.id==='ovx'){$('#bov').classList.remove('on');return}
+ if(b.id==='ovadd'){bk.pages.push({st:[],bg:'ruled'});saveBoard(BD.si);overview();return}
+ if(b.dataset.ovp){BD.pg=+b.dataset.ovp;$('#bov').classList.remove('on');bTop();fitWidth();return}
+ if(b.dataset.ovd){const i=+b.dataset.ovd;if(bk.pages.length===1){bk.pages[0]={st:[],bg:bk.pages[0].bg};}else{if(!confirm('Delete page '+(i+1)+'?'))return;bk.pages.splice(i,1)}
+  BD.pg=Math.min(BD.pg,bk.pages.length-1);BD.undo=[];BD.redo=[];saveBoard(BD.si);overview();bTop();paintAll()}});
+
+/* ---- input: pencil draws; fingers move and zoom (palm rejection once a pencil is seen) ---- */
+{const P=new Map();let cur=null,gest=null;
+ const pt=e=>{const r=bpage.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.width]};
+ const live=()=>{const g=blive.getContext('2d');g.clearRect(0,0,blive.width,blive.height);if(cur&&cur.st)stroke(g,cur.st,blive.width)};
+ const eraseAt=q=>{const pg=curPage(),r=ESIZES[BD.esz]/REFW,before=pg.st.length;
+  const near=st=>{const p=st.p;for(let i=0;i<p.length;i+=2){const ax=p[i],ay=p[i+1],bx=p[i+2]??ax,by=p[i+3]??ay,dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy;let t=L?((q[0]-ax)*dx+(q[1]-ay)*dy)/L:0;t=Math.max(0,Math.min(1,t));
+    if(Math.hypot(ax+t*dx-q[0],ay+t*dy-q[1])<r+st.w/2)return true}return false};
+  pg.st=pg.st.filter(st=>!near(st));if(pg.st.length!==before){paintAll();cur.changed=true}
+  const g=blive.getContext('2d'),W=blive.width;g.clearRect(0,0,W,blive.height);g.strokeStyle='#868e96';g.lineWidth=Math.max(1,W/600);g.beginPath();g.arc(q[0]*W,q[1]*W,r*W,0,7);g.stroke()};
+ const startGesture=()=>{const ts=[...P.values()];gest={x0:BD.x,y0:BD.y,s:1,pts:ts.map(p=>({x:p.x,y:p.y}))};
+  if(ts.length>=2){gest.m0={x:(ts[0].x+ts[1].x)/2,y:(ts[0].y+ts[1].y)/2};gest.d0=Math.hypot(ts[0].x-ts[1].x,ts[0].y-ts[1].y)||1}};
+ const moveGesture=()=>{const ts=[...P.values()],r=stage.getBoundingClientRect();if(!gest)return;
+  if(ts.length>=2&&gest.m0){const m={x:(ts[0].x+ts[1].x)/2,y:(ts[0].y+ts[1].y)/2},d=Math.hypot(ts[0].x-ts[1].x,ts[0].y-ts[1].y);
+   const s=Math.min(5/BD.z,Math.max(.4/BD.z,d/gest.d0)),px=(gest.m0.x-r.left-gest.x0),py=(gest.m0.y-r.top-gest.y0);
+   gest.s=s;BD.x=m.x-r.left-px*s;BD.y=m.y-r.top-py*s;bpage.style.transform=`translate(${BD.x}px,${BD.y}px) scale(${s})`}
+  else if(ts.length===1){const a=gest.pts[0];BD.x=gest.x0+ts[0].x-a.x;BD.y=gest.y0+ts[0].y-a.y;bpage.style.transform=`translate(${BD.x}px,${BD.y}px) scale(${gest.s})`}};
+ const endGesture=()=>{if(!gest)return;if(Math.abs(gest.s-1)>.01){BD.z*=gest.s;gest=null;layout();paintAll()}else{gest=null;layout()}};
+ const drawsWith=e=>e.pointerType==='pen'||e.pointerType==='mouse'||(e.pointerType==='touch'&&!BD.pen&&BD.finger&&!(e.width>40||e.height>40));
+ stage.addEventListener('pointerdown',e=>{if(e.target.closest('#bov'))return;e.preventDefault();
+  if(e.pointerType==='pen'&&!BD.pen){BD.pen=true;saveTools();bTop();toast('Apple Pencil detected — your hand and fingers will only move the page')}
+  if(drawsWith(e)&&!cur&&P.size===0){try{stage.setPointerCapture(e.pointerId)}catch(_){}
+   const q=pt(e),pg=curPage();BD.undo.push({pg:BD.pg,st:pg.st.slice()});if(BD.undo.length>60)BD.undo.shift();BD.redo=[];
+   if(BD.tool==='e'){cur={id:e.pointerId,er:true};eraseAt(q);return}
+   const h=BD.tool==='h',st={k:h?BD.hcol:BD.col,w:(h?HSIZES[BD.hsz]:SIZES[BD.sz])/REFW,p:[+q[0].toFixed(4),+q[1].toFixed(4)]};
+   if(h)st.t='h';if(e.pointerType==='pen'&&!h)st.q=[+(e.pressure||.5).toFixed(2)];cur={id:e.pointerId,st,t0:Date.now(),touch:e.pointerType==='touch',lx:e.clientX,ly:e.clientY};live();return}
+  if(e.pointerType==='touch'){
+   /* a second finger while a finger stroke has just begun: it was a pinch, not writing */
+   if(cur&&cur.st&&cur.touch&&Date.now()-cur.t0<350&&cur.st.p.length<24){BD.undo.pop();P.set(cur.id,{x:cur.lx,y:cur.ly});cur=null;live()}
+   if(cur)return;P.set(e.pointerId,{x:e.clientX,y:e.clientY});startGesture()}},{passive:false});
+ stage.addEventListener('pointermove',e=>{if(cur&&e.pointerId===cur.id){const ce=e.getCoalescedEvents?e.getCoalescedEvents():null,evs=ce&&ce.length?ce:[e];
+   cur.lx=e.clientX;cur.ly=e.clientY;for(const ev of evs){const q=pt(ev);if(cur.er){eraseAt(q);continue}const p=cur.st.p,lx=p[p.length-2],ly=p[p.length-1];if(Math.hypot(q[0]-lx,q[1]-ly)<.0012/BD.z)continue;
+    p.push(+q[0].toFixed(4),+q[1].toFixed(4));if(cur.st.q)cur.st.q.push(+(ev.pressure||.5).toFixed(2))}if(!cur.er)live();return}
+  if(P.has(e.pointerId)){P.set(e.pointerId,{x:e.clientX,y:e.clientY});moveGesture()}},{passive:false});
+ const up=e=>{if(cur&&e.pointerId===cur.id){if(cur.st){curPage().st.push(cur.st);const g=bcv.getContext('2d');stroke(g,cur.st,bcv.width);saveBoard(BD.si)}
+   else if(cur.changed)saveBoard(BD.si);else BD.undo.pop();cur=null;live();bTop();return}
+  if(P.delete(e.pointerId)){if(P.size===0)endGesture();else{endGesture();startGesture()}}};
+ stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+ /* trackpad / mouse wheel: scroll and ctrl-zoom */
+ stage.addEventListener('wheel',e=>{e.preventDefault();if(e.ctrlKey){const r=stage.getBoundingClientRect(),s=Math.exp(-e.deltaY/200),nz=Math.min(5,Math.max(.4,BD.z*s)),k=nz/BD.z,mx=e.clientX-r.left,my=e.clientY-r.top;
+   BD.x=mx-(mx-BD.x)*k;BD.y=my-(my-BD.y)*k;BD.z=nz;layout();clearTimeout(BD.wt);BD.wt=setTimeout(paintAll,150)}else{BD.x-=e.deltaX;BD.y-=e.deltaY;layout()}},{passive:false});
+ addEventListener('resize',()=>{if(BD.open)fitWidth()});}
+for(const g of ['gesturestart','gesturechange'])bed.addEventListener(g,e=>e.preventDefault());
 async function allBoards(){const o={};for(let i=0;i<SUBJ.length;i++){const b=await boardOf(i);if(b.pages.some(p=>p.st.length))o[i]=b}return o}
 function openBookAt(id,pg){Object.assign(V,{k:null,c:[],ci:0,tk:[],searched:true,n:0});V.tok++;$('#vq').textContent=(S.f[id]||{}).n||'';showV();vSrc();showPage(id,pg);}
 function vBookmarks(){const all=Object.entries(S.bm);if(!all.length)return'';const f=ui.bmf??-1;
@@ -434,9 +515,9 @@ function vLog(){const t=today(),days=[];for(let i=0;i<14;i++)days.push(addD(t,-i
  <p class="small muted" style="text-align:center;margin:22px 0 8px">MBBS Log version ${APPV}</p>`;}
 
 function render(){applyTheme();header();const m=$('#main'),y=scrollY;
- if(ui.v==='board'&&BD.drawing)return;m.innerHTML=ui.v==='board'?vBoard():ui.v==='questions'?vQuestions():ui.v==='revise'?vRevise():ui.v==='log'?vLog():ui.v==='books'?vBooks():vToday();scrollTo(0,y);jobBar();if(ui.v==='board')initBoard();}
-function route(){const h=location.hash.slice(1),nv=['today','questions','revise','log','books','board'].includes(h)?h:'today',ch=nv!==ui.v;ui.v=nv;
- if(!['questions','revise'].includes(nv))closeV(true);if(nv==='books')refreshUsage();if(nv==='board'&&ch)BD.fresh=true;if(QS.length)render();if(ch)scrollTo(0,0);if(nv==='board'&&ch&&document.querySelector('.bsubs'))initBoard();}
+ m.innerHTML=ui.v==='board'?vBoard():ui.v==='questions'?vQuestions():ui.v==='revise'?vRevise():ui.v==='log'?vLog():ui.v==='books'?vBooks():vToday();scrollTo(0,y);jobBar();if(ui.v==='board')initBoard();}
+function route(){const h=location.hash.slice(1),nv=['today','questions','revise','log','books','board'].includes(h)?h:'today',ch=nv!==ui.v;ui.v=nv;if(BD.open&&nv!=='board')closeNB();
+ if(!['questions','revise'].includes(nv))closeV(true);if(nv==='books')refreshUsage();if(QS.length)render();if(ch)scrollTo(0,0);if(nv==='board'&&ch&&document.querySelector('.shelf'))initBoard();}
 addEventListener('hashchange',route);
 
 /* ---------- answer viewer ---------- */
@@ -685,7 +766,7 @@ async function ics(){const m=$('#icsm'),[h,mi]=(S.set.rt||'20:00').split(':'),no
  try{await saveFile('mbbs-revision-reminder.ics',body,'text/calendar');m.textContent='Open the file to add the daily alarm to your calendar.'}catch(x){m.textContent='Could not save the reminder.'}}
 
 /* Android back button: close the answer, then go back a tab, then leave */
-{const App=plug('App');if(App)App.addListener('backButton',()=>{if(vOn())closeV();else if(ui.v!=='today')location.hash='today';else App.exitApp()});}
+{const App=plug('App');if(App)App.addListener('backButton',()=>{if(BD.open){if($('#bov').classList.contains('on'))$('#bov').classList.remove('on');else closeNB()}else if(vOn())closeV();else if(ui.v!=='today')location.hash='today';else App.exitApp()});}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&QS.length&&!busyInput())render()});
 
 /* ---------- start ---------- */
@@ -693,7 +774,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&QS.length
  await loadState();applyTheme();
  try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist()}catch(e){}
  if(!NATIVE&&'serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
- try{const d=await (await fetch('questions.json?v=2.0')).json();
+ try{const d=await (await fetch('questions.json?v=2.1')).json();
   SUBJ=d.subjects;ORD=d.order||SUBJ.map((_,i)=>i);CH=d.chapters;if(!ORD.includes(ui.sub))ui.sub=ORD[0];ui.psub=ui.sub;
   for(const [k,u,c,t,x,y] of d.q){const s=CH[c][0];let q=QK.get(k);if(!q){q={k,s,t,x,ch:[-1,-1],y:[[],[]]};QK.set(k,q);QS.push(q)}if(q.ch[u]<0)q.ch[u]=c;q.y[u]=y?y.split(' '):[];}
  }catch(e){$('#main').innerHTML='<div class="empty">The question bank could not load. Close and reopen the app.</div>';return}
