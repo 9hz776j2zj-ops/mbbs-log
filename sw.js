@@ -1,7 +1,7 @@
 /* Offline service worker: keeps the whole app on the device after the first visit. */
-const VERSION = 'mbbs-log-v18';
+const VERSION = 'mbbs-log-v19';
 const CORE = [
-  './', 'index.html', 'app.js?v=2.6', 'questions.json?v=2.6', 'manifest.webmanifest',
+  './', 'index.html', 'app.js?v=2.7', 'questions.json?v=2.7', 'manifest.webmanifest',
   'pdf.min.js', 'pdf.worker.min.js',
   'icon-192.png', 'icon-512.png', 'maskable-512.png', 'apple-touch-icon.png'
 ];

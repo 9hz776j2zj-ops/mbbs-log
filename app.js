@@ -1,4 +1,4 @@
-const APPV='2.6';
+const APPV='2.7';
 /* Final MBBS Study Log — offline app. Everything is stored on this device. */
 {
 const $=s=>document.querySelector(s);
@@ -92,7 +92,29 @@ function pageText(items){let out='',px=null,py=0,ps=0;
    out+=(sameLine&&gap>-sz*.3&&gap<sz*.12&&!/\s$/.test(out)&&!/^\s/.test(str))?str:' '+str}
   px=x+(it.width||0);py=y;ps=sz;if(it.hasEOL){out+=' ';px=null}}
  return out}
-const TXV=4;
+const TXV=5;
+/* section headings of a page: lines in a bigger font than the body text, or short ALL-CAPS lines */
+function headsOf(items){const L=[],tot={};
+ for(const it of items){const s=(it.str||'').trim();if(!s)continue;const t=it.transform||[1,0,0,1,0,0],sz=Math.round((Math.hypot(t[2],t[3])||it.height||10)*2)/2;tot[sz]=(tot[sz]||0)+s.length;
+  let ln=L.find(l=>Math.abs(l.y-t[5])<Math.max(l.sz,sz)*.5);if(!ln){ln={y:t[5],sz,s:'',n:0};L.push(ln)}ln.s+=' '+s;ln.n+=s.length;if(sz>ln.sz)ln.sz=sz}
+ const top=Object.entries(tot).sort((a,b)=>b[1]-a[1])[0],body=top?+top[0]:10;
+ return L.filter(l=>{const tx=l.s.trim();if(tx.length<3||tx.length>120||!/[a-z]{3}/i.test(tx))return false;
+  return l.sz>=body*1.18||(tx.length<=80&&tx===tx.toUpperCase()&&/[A-Z]{4}/.test(tx))}).sort((a,b)=>b.y-a.y).slice(0,8).map(l=>norm(l.s).trim()).filter(Boolean).join(' | ')}
+/* headings of page i, leaving out running headers that repeat on many pages */
+function headOf(pages,i){const H=pages.hd;if(!H||!H[i])return'';
+ if(!pages.hf){const m=new Map();for(const x of H)if(x)for(const h of new Set(x.split(' | ')))m.set(h,(m.get(h)||0)+1);pages.hf=m}
+ const lim=Math.max(4,H.length*.03),k=H[i].split(' | ').filter(h=>pages.hf.get(h)<=lim);return k.length?' '+k.join(' | ')+' ':''}
+/* older books get their headings found in the background, once */
+const hdQ=new Set();
+function queueHeads(fid){if(hdQ.has(fid)||READER)return;hdQ.add(fid);rdQ=rdQ.then(()=>hdPass(fid)).catch(()=>{}).finally(()=>hdQ.delete(fid))}
+async function hdPass(fid){const f=S.f[fid];if(!f)return;const t=await iget('text',fid).catch(()=>null);if(!t||!t.done)return;if(!Array.isArray(t.hd))t.hd=[];
+ t.v=TXV;const N=t.p.length;if(t.hd.length>=N){f.hd=1;save();return}
+ let d;try{d=await openDoc(fid)}catch(e){return}const jid='h'+fid;jobs.set(jid,{n:f.n,s:f.s,u:f.u,msg:'Finding topic headings (one time)…',short:'Topics…',pc:0});jobBar();
+ let lock=null;try{lock=await navigator.wakeLock.request('screen')}catch(e){}
+ try{for(let i=t.hd.length+1;i<=N;i++){if(!S.f[fid])return;let h='';try{const pg=await d.getPage(i);h=headsOf((await pg.getTextContent()).items);pg.cleanup()}catch(e){}t.hd.push(h);
+   if(i%40===0||i===N){await iput('text',fid,t).catch(()=>{});setJob(jid,i/N*100,`Finding topic headings (one time) · page ${i} of ${N}`,`Topics ${Math.round(i/N*100)}%`)}}
+  f.hd=1;save();TXC.delete(fid)}
+ finally{try{lock&&lock.release()}catch(e){}jobs.delete(jid);jobBar();if(ui.v==='books')render()}}
 /* lines of a page in reading order by position (used for index / contents tables) */
 function pageLines(items){const L=[];
  for(const it of items){const str=(it.str||'').trim();if(!str)continue;const t=it.transform||[1,0,0,1,0,0],y=t[5],sz=Math.hypot(t[2],t[3])||it.height||10;
@@ -103,14 +125,17 @@ const norm=s=>' '+s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()+' ';
 const idx=new Map();
 function textOf(fid,onp){let j=idx.get(fid);if(j){if(onp)j.ls.add(onp);return j.p}
  j={ls:new Set(onp?[onp]:[])};idx.set(fid,j);
- j.p=(async()=>{let t=await iget('text',fid).catch(()=>null);if(t&&t.v!==TXV)t=null;if(t&&t.done){t.p.rows=t.r||{};return t.p}if(!t||!t.p)t={p:[],done:false,v:TXV,r:{}};
+ j.p=(async()=>{let t=await iget('text',fid).catch(()=>null);
+  if(t&&t.v===4&&t.done){t.v=TXV;await iput('text',fid,t).catch(()=>{});const f=S.f[fid];if(f){f.tv=TXV;save()}}
+  if(t&&t.v!==TXV)t=null;if(t&&t.done){t.p.rows=t.r||{};t.p.hd=t.hd||null;if(!t.hd||t.hd.length<t.p.length)queueHeads(fid);return t.p}if(!t||!t.p)t={p:[],done:false,v:TXV,r:{},hd:[]};if(!t.hd)t.hd=[];
   const d=await openDoc(fid),N=d.numPages;let lock=null;try{lock=await navigator.wakeLock.request('screen')}catch(e){}
-  try{for(let i=t.p.length+1;i<=N;i++){let tx=' ';try{const pg=await d.getPage(i);const tc=await pg.getTextContent();tx=norm(pageText(tc.items));if(tocLike(tx)){(t.r||(t.r={}))[i-1]=pageLines(tc.items)}pg.cleanup()}catch(e){if(!t.err)t.err=e.message||String(e)}t.p.push(tx);
+  try{for(let i=t.p.length+1;i<=N;i++){let tx=' ';try{const pg=await d.getPage(i);const tc=await pg.getTextContent();tx=norm(pageText(tc.items));t.hd[i-1]=headsOf(tc.items);if(tocLike(tx)){(t.r||(t.r={}))[i-1]=pageLines(tc.items)}pg.cleanup()}catch(e){if(!t.err)t.err=e.message||String(e)}t.p.push(tx);
     if(i%25===0)await iput('text',fid,t).catch(()=>{});if(i%5===0||i===N)j.ls.forEach(f=>f(i,N));}}
   finally{try{lock&&lock.release()}catch(e){}}
   t.done=true;await iput('text',fid,t).catch(()=>{});
-  const f=S.f[fid];if(f){f.pg=N;f.tv=TXV;f.tp=t.p.filter(x=>x.length>40).length;f.nt=f.tp?1:0;save()}
-  t.p.rows=t.r||{};return t.p;})();
+  for(let i=0;i<N;i++)if(t.hd[i]==null)t.hd[i]='';await iput('text',fid,t).catch(()=>{});
+  const f=S.f[fid];if(f){f.pg=N;f.tv=TXV;f.hd=1;f.tp=t.p.filter(x=>x.length>40).length;f.nt=f.tp?1:0;save()}
+  t.p.rows=t.r||{};t.p.hd=t.hd;return t.p;})();
  j.p.finally(()=>idx.delete(fid));return j.p;}
 const STOP=new Set('describe discuss write short note notes what how will you your case patient brief briefly enumerate mention define definition classify classification list explain outline various different types type causes cause clinical features feature management manage managed investigations investigation diagnosis diagnose diagnosed treatment treat complications complication etiology aetiology etiopathogenesis aetiopathogenesis pathogenesis pathology signs sign symptoms symptom year years old male female presented presents with and the for its about give mark marks which are this that from into role use uses used indications indication principles principle importance significance factors factor approach methods method their than does have has been after before during between under over also should would can could down detail details following'.split(' '));
 function terms(x){const w=norm(x).trim().split(' ').filter(t=>t.length>=3&&!STOP.has(t)&&!/^\d+$/.test(t));
@@ -168,18 +193,25 @@ function search(pages,tk,x){const N=pages.length;if(!N||!tk.length)return[];
  const w=norm(x).trim().split(' ').filter(t=>t.length>=3),bi=[];for(let i=0;i<w.length-1;i++)if(!STOP.has(w[i])||!STOP.has(w[i+1]))bi.push(' '+w[i]+' '+w[i+1]+' ');
  const qa=qWords(x),qb=qWords(expand(x)),same=qa.join(' ')===qb.join(' '),qw=qb,res=[],ix=new Map();
  const ph2=p=>same?phrase(p,qa):Math.max(phrase(p,qa),phrase(p,qb)),own=pages.map(ph2);
- pages.forEach((p,i)=>{let sc=0,hit=0;
+ /* the main topic: the rarest question word that is still in the book; pages where its section begins win over passing mentions */
+ const idfSum=tk.reduce((a,t)=>a+(idf[t]||0),0)||1,key=tk.filter(t=>idf[t]>0).sort((a,b)=>idf[b]-idf[a])[0],has=i=>!!key&&i>=0&&i<N&&pages[i].includes(' '+key),run=new Array(N+1).fill(0);
+ if(key)for(let i=N-1;i>=0;i--)run[i]=has(i)?run[i+1]+1:0;
+ pages.forEach((p,i)=>{let sc=0,hit=0,head=0;
   for(const t of tk){if(!idf[t])continue;const c=count(p,' '+t,5);if(c){hit++;sc+=idf[t]*(1+Math.log(c));if(p.slice(0,220).includes(' '+t))sc+=idf[t]*.6}}
   for(const b of bi)if(p.includes(b))sc+=2;
   if(!hit)return;
   sc*=(.4+.6*hit/tk.length);
+  /* topic heading on this page (e.g. "ADDISON'S DISEASE"), not just the word somewhere in the text */
+  const hs=headOf(pages,i);if(hs){let hv=0;for(const t of tk)if(idf[t]&&hs.includes(' '+t))hv+=idf[t];const r=hv/idfSum;if(r>=.45){sc+=40+140*r*r;head=1}}
+  /* start of a run of pages about the main topic */
+  if(has(i))sc+=(has(i-1)?1.5:6)*Math.min(run[i],8);
   /* the page that prints this exact question wins over pages that only share its words */
   let ph=own[i];
   /* question split across the bottom of this page and the top of the next */
   if(ph<.6&&i+1<N&&own[i+1]<.6)ph=Math.max(ph,ph2(p.slice(-300)+pages[i+1].slice(0,300))*.95);
   if(ph>=.6){let b=1000*ph**3;if(tocLike(p))b*=.4;sc+=b}
   const toc=tocLike(p);if(toc){sc*=.5;const rw=pages.rows&&pages.rows[i],pm=partMap(pages),t=rw!=null?(idxRows(rw,qa,N,pm)||(same?0:idxRows(rw,qb,N,pm))):(idxTarget(p,qa,N)||(same?0:idxTarget(p,qb,N)));if(t&&t!==i+1)ix.set(t,Math.max(ix.get(t)||0,1))}
-  res.push([i+1,sc,ph,0,toc])});
+  res.push([i+1,sc,ph,0,toc,head])});
  /* the book's own index says where the answer is: trust it */
  const hasEx=pages.some((p,i)=>own[i]>=.85&&!tocLike(p)),B=hasEx?400:3000;
  for(const [pg] of ix){const r=res.find(x=>x[0]===pg);if(r){r[1]+=B;r[3]=1}else res.push([pg,B,own[pg-1]||0,1])}
@@ -547,7 +579,7 @@ function vActs(){if(!vOn())return;const b=$('#vbar'),k=V.k,p=k&&S.p[k],t=today()
  (k?(p?(p.due&&p.due<=t?`<button class="btn sm pri" data-rv="${esc(k)}" data-ok="1">Revised</button><button class="btn sm" data-rv="${esc(k)}" data-ok="0">Forgot</button>`:`<span class="small muted">${p.m?'Mastered':'Revise '+nice(p.due)}</span>`):`<button class="btn sm" id="vmark">Mark studied</button>`):'');}
 function vSrc(){const s=$('#vsrc');
  if(READER&&!V.k){s.innerHTML=`<span class="lbl">Book:</span><select id="rbk" aria-label="Book">${ORD.map(i=>{const fs=filesFor(i);return fs.length?`<optgroup label="${esc(SUBJ[i])}">${fs.map(([id,f])=>`<option value="${esc(id)}" ${id===V.f?'selected':''}>${esc(f.n)}</option>`).join('')}</optgroup>`:''}).join('')}</select>`;return}
- const many=new Set(V.c.map(c=>c.f)).size>1;s.innerHTML=V.c.length?'<span class="lbl">Matches:</span>'+V.c.map((c,i)=>`<button data-ci="${i}" class="${i===V.ci?'on':''}">p.${c.pg} · ${c.saved?'Saved':c.vi?'From book index':c.toc?'Index page':c.ex?'Exact question':i===0?'Best match':'Also mentions'}${many?' · '+esc((S.f[c.f]||{}).n||'Book'):''}</button>`).join('')+(V.k&&!V.searched?'<button data-find="1">Find other matches</button>':'')
+ const many=new Set(V.c.map(c=>c.f)).size>1;s.innerHTML=V.c.length?'<span class="lbl">Matches:</span>'+V.c.map((c,i)=>`<button data-ci="${i}" class="${i===V.ci?'on':''}">p.${c.pg} · ${c.saved?'Saved':c.vi?'From book index':c.toc?'Index page':c.ex?'Exact question':c.hd?'Topic heading':i===0?'Best match':'Also mentions'}${many?' · '+esc((S.f[c.f]||{}).n||'Book'):''}</button>`).join('')+(V.k&&!V.searched?'<button data-find="1">Find other matches</button>':'')
  :(V.f?`<span class="small muted">${esc((S.f[V.f]||{}).n||'')}</span>`:'');}
 function savedLink(k){const a=S.a[k];if(!a)return null;if(S.f[a.f])return a;
  if(a.n){const hit=Object.entries(S.f).find(([id,f])=>f.n===a.n);if(hit)return {f:hit[0],pg:a.pg}}return null;}
@@ -558,14 +590,16 @@ async function openAns(k){const q=qText(k);if(!q)return;const tok=++V.tok;
  if(a){V.c=[{f:a.f,pg:a.pg,saved:1}];vSrc();vActs();return showPage(a.f,a.pg,1)}
  await find(tok);}
 async function find(tok){const q=qText(V.k);if(!q)return;V.searched=true;
- let fs=filesFor(q.s);const byU=fs.filter(([id,f])=>f.u===2||q.own||q.ch[f.u]>=0);if(byU.length)fs=byU;
+ const fs=filesFor(q.s),mine=f=>f.u===2||q.own||q.ch[f.u]>=0;
+ /* every book of the subject is searched (a reference book serves MKCG and SCB alike); the matching university's books get a small edge */
+ fs.sort((a,b)=>mine(b[1])-mine(a[1]));
  vSrc();vActs();
  if(!fs.length){vMsg(`No ${esc(SUBJ[q.s])} book added yet.<br>Add your notes or textbook for this subject and the app will open the matching page.<br><br><a class="btn pri" href="#books" data-psub="${q.s}">Add ${esc(SUBJ[q.s])} book</a>`);return}
  const all=V.c.filter(c=>c.saved);let tp=0,np=0,err='';
  for(const [id,f] of fs){if(tok!==V.tok)return;vMsg(`Searching ${esc(f.n)}…`);
   try{const pages=await textOf(id,(i,n)=>{if(tok===V.tok)vMsg(`Reading ${esc(f.n)} · page ${i} of ${n}<br><span class="small">First time only — later searches are instant.</span>`)});
    tp+=pages.filter(x=>x.length>40).length;np+=pages.length;
-   for(const [pg,sc,ph,vi,toc] of search(pages,V.tk,q.x))all.push({f:id,pg,sc,ex:ph>=.85&&!toc,vi,toc})}catch(e){err=e.message||String(e)}}
+   for(const [pg,sc,ph,vi,toc,hd] of search(pages,V.tk,q.x))all.push({f:id,pg,sc:sc*(mine(f)?1:.9),ex:ph>=.85&&!toc,vi,toc,hd})}catch(e){err=e.message||String(e)}}
  if(tok!==V.tok)return;
  const saved=all.filter(c=>c.saved),rest=all.filter(c=>!c.saved&&!saved.some(s=>s.f===c.f&&s.pg===c.pg)).sort((a,b)=>b.sc-a.sc).slice(0,4);
  V.c=[...saved,...rest];V.ci=0;vSrc();
@@ -804,7 +838,7 @@ async function shareBlob(name,blob){
 
 /* ---- search inside every book ---- */
 const TXC=new Map();
-async function bookText(fid){if(TXC.has(fid))return TXC.get(fid);const t=await iget('text',fid).catch(()=>null);const p=t&&t.done&&t.v===TXV?t.p:null;if(p){TXC.set(fid,p);if(TXC.size>8)TXC.delete(TXC.keys().next().value)}return p}
+async function bookText(fid){if(TXC.has(fid))return TXC.get(fid);const t=await iget('text',fid).catch(()=>null);const p=t&&t.done&&(t.v===TXV||t.v===4)?t.p:null;if(p)p.hd=t.hd||null;if(p){TXC.set(fid,p);if(TXC.size>8)TXC.delete(TXC.keys().next().value)}return p}
 function bookSearchCard(){if(!Object.keys(S.f).length)return'';return `<div class="card" style="margin-bottom:16px"><h2 style="margin-top:0">Search inside your books</h2>
  <form id="bksf" class="ctrl"><input type="search" id="bks" placeholder="Any word or phrase, e.g. Kartagener" value="${esc(ui.bq||'')}" style="flex:1 1 220px" enterkeyhint="search" autocomplete="off">
  <select id="bkss" aria-label="Subject"><option value="-1">All subjects</option>${ORD.map(i=>`<option value="${i}" ${ui.bqs===i?'selected':''}>${esc(SUBJ[i])}</option>`).join('')}</select><button class="btn pri">Search</button></form><div id="bkres">${ui.bqr||''}</div></div>`}
@@ -814,12 +848,15 @@ async function bookSearch(){const q=(ui.bq||'').trim(),box=$('#bkres');if(!box)r
  const books=Object.entries(S.f).filter(([id,f])=>ui.bqs==null||ui.bqs<0||f.s===ui.bqs);
  box.innerHTML='<p class="small muted">Searching…</p>';const res=[];let skipped=0;
  for(const [id,f] of books){const p=await bookText(id);if(tok!==bookSearch.t)return;if(!p){skipped++;continue}
-  for(let i=0;i<p.length;i++){const t=p[i];let sc=0;const at=t.indexOf(ph);if(at>=0)sc=100+count(t,ph,50);else if(words.length>1&&words.every(w=>t.includes(' '+w+' ')))sc=10;else continue;
-   const k=at>=0?at:t.indexOf(' '+words[0]+' ');res.push({id,n:f.n,pg:i+1,sc,snip:t.slice(Math.max(0,k-80),k+ph.length+100).trim()})}}
+  const inP=i=>i>=0&&i<p.length&&p[i].includes(ph);let rn=0;const runs=new Array(p.length+1).fill(0);for(let i=p.length-1;i>=0;i--)runs[i]=inP(i)?runs[i+1]+1:0;
+  for(let i=0;i<p.length;i++){const t=p[i];let sc=0,tag='';const at=t.indexOf(ph);if(at>=0)sc=100+count(t,ph,50);else if(words.length>1&&words.every(w=>t.includes(' '+w+' ')))sc=10;else continue;
+   const hs=headOf(p,i);if(hs&&(hs.includes(ph)||words.every(w=>hs.includes(' '+w+' ')))){sc+=1000;tag='Topic heading'}
+   else if(at>=0&&!inP(i-1)&&runs[i]>=2){sc+=40*Math.min(runs[i],8);tag='Topic starts'}
+   const k=at>=0?at:t.indexOf(' '+words[0]+' ');res.push({id,n:f.n,pg:i+1,sc,tag,snip:t.slice(Math.max(0,k-80),k+ph.length+100).trim()})}}
  res.sort((a,b)=>b.sc-a.sc||a.n.localeCompare(b.n)||a.pg-b.pg);
  const re=new RegExp('\\b('+words.map(w=>w.replace(/[^a-z0-9]/g,'')).filter(Boolean).join('|')+')\\b','g'),hl=s=>esc(s).replace(re,'<mark>$1</mark>');
  const more=skipped?` · ${skipped} book${skipped>1?'s are':' is'} still being read`:'';
- ui.bqr=res.length?`<p class="small muted" style="margin:4px 0 8px">${res.length>150?'First 150 of ':''}${res.length} page${res.length>1?'s':''} found${more}</p>`+res.slice(0,150).map(r=>`<button class="sres" data-bsr="${esc(r.id)}" data-pg="${r.pg}"><b>${esc(r.n)}</b> · page ${r.pg}${r.sc>101?` <span class="tag rep">${r.sc-100}×</span>`:''}<span class="small muted">…${hl(r.snip)}…</span></button>`).join('')
+ ui.bqr=res.length?`<p class="small muted" style="margin:4px 0 8px">${res.length>150?'First 150 of ':''}${res.length} page${res.length>1?'s':''} found${more}</p>`+res.slice(0,150).map(r=>`<button class="sres" data-bsr="${esc(r.id)}" data-pg="${r.pg}"><b>${esc(r.n)}</b> · page ${r.pg}${r.tag?` <span class="tag rep">${r.tag}</span>`:''}<span class="small muted">…${hl(r.snip)}…</span></button>`).join('')
   :`<p class="small muted" style="margin:4px 0 0">No page has “${esc(q)}”${more}.</p>`;
  box.innerHTML=ui.bqr}
 
@@ -1127,13 +1164,14 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&QS.length
  await loadState();applyTheme();
  try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist()}catch(e){}
  if(!READER&&!NATIVE&&'serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
- try{const d=await (await fetch('questions.json?v=2.6')).json();
+ try{const d=await (await fetch('questions.json?v=2.7')).json();
   SUBJ=d.subjects;ORD=d.order||SUBJ.map((_,i)=>i);CH=d.chapters;if(!ORD.includes(ui.sub))ui.sub=ORD[0];ui.psub=ui.sub;
   for(const [k,u,c,t,x,y] of d.q){const s=CH[c][0];let q=QK.get(k);if(!q){q={k,s,t,x,ch:[-1,-1],y:[[],[]]};QK.set(k,q);QS.push(q)}if(q.ch[u]<0)q.ch[u]=c;q.y[u]=y?y.split(' '):[];}
  }catch(e){$('#main').innerHTML='<div class="empty">The question bank could not load. Close and reopen the app.</div>';return}
  if(READER){document.body.classList.add('reader');V.full=true;V.two=false;const m=/r=([^:]*):(\d+)/.exec(decodeURIComponent(location.hash));render();const fid=m&&S.f[m[1]]?m[1]:Object.keys(S.f)[0];if(fid)openBookAt(fid,m?+m[2]:1);else{showV();vMsg('No books yet.')}return}
  route();if(S.set.rem)scheduleReminder(true);
  /* finish reading any book that was interrupted */
+ for(const [id,f] of Object.entries(S.f))if(f.pg&&f.tv===4){f.tv=TXV;queueHeads(id)}else if(f.pg&&f.tv===TXV&&!f.hd)queueHeads(id);
  for(const [id,f] of Object.entries(S.f))if(!f.pg||f.tv!==TXV){jobs.set(id,{n:f.n,s:f.s,u:f.u,msg:'Reading pages…',short:'Reading…',pc:60});rdQ=rdQ.then(()=>readBook(id,f))}
 })();
 }
