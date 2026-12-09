@@ -1,4 +1,4 @@
-const APPV='2.7';
+const APPV='2.8';
 /* Final MBBS Study Log — offline app. Everything is stored on this device. */
 {
 const $=s=>document.querySelector(s);
@@ -228,6 +228,12 @@ const dueList=()=>{const t=today();return Object.entries(S.p).filter(([k,p])=>p.
 function streak(){let n=0,d=today();const act=x=>dayStats(x).some(o=>o.l||o.s||o.v||o.r);if(!act(d))d=addD(d,-1);while(act(d)){n++;d=addD(d,-1)}return n;}
 const qText=k=>{const q=QK.get(k);if(q)return q;const c=S.c[k.slice(1)];return c?{k,s:c.s,t:c.t,x:c.x,ch:[-1,-1],y:[[],[]],own:1}:null};
 const filesFor=s=>Object.entries(S.f).filter(([id,f])=>f.s===s);
+/* PYQ answer PDFs come first; textbooks are only for what the answers do not cover.
+   Set on each book in Books; until then: a name like "PYQ"/"answers"/"questions", or the first book added for the subject, counts as answers. */
+function isAns(id){const f=S.f[id];if(!f)return false;if(f.k)return f.k==='a';
+ if(/pyq|answer|\bans\b|question|q ?bank|solved|chapter ?wise/i.test(f.n))return true;
+ const fs=filesFor(f.s);if(fs.some(([i,g])=>g.k==='a'||(!g.k&&/pyq|answer|\bans\b|question|q ?bank|solved|chapter ?wise/i.test(g.n))))return false;
+ return fs.map(([i,g])=>[i,g.t||'',i]).sort((a,b)=>a[1].localeCompare(b[1])||a[2].localeCompare(b[2]))[0][0]===id}
 let last=null;
 function toast(m,undo){$('#tmsg').textContent=m;$('#toast').style.display='flex';$('#tundo').style.display=undo?'':'none';last=undo;clearTimeout(toast.t);toast.t=setTimeout(()=>$('#toast').style.display='none',5000);}
 $('#tundo').onclick=()=>{if(last)last();$('#toast').style.display='none'};
@@ -481,7 +487,7 @@ function vBooks(){const groups=ORD.map(i=>[i,filesFor(i)]).filter(g=>g[1].length
  const used=Object.values(S.f).reduce((a,f)=>a+(f.sz||0),0),free=est&&est.quota?Math.max(0,est.quota-(est.usage||0)):null;
  const cell=(i,u)=>{const fs=filesFor(i).filter(([id,f])=>f.u===u),sz=fs.reduce((a,[id,f])=>a+(f.sz||0),0),busy=[...jobs.entries()].filter(([id,j])=>j.s===i&&j.u===u);
   return `<button data-slot="${i}:${u}">${fs.length?`${fs.length} · ${size(sz)} <span class="muted">+ Add</span>`:busy.length?'':'<span class="muted">+ Add</span>'}${busy.map(([id,j])=>`<div class="small muted" data-jm="${id}">${esc(j.short||'')}</div>`).join('')}</button>`};
- return bookSearchCard()+vBookmarks()+`<h2>Your books</h2><p class="small muted" style="margin:-4px 0 14px">Add answer books and notes (PDF) for each subject and university. They are kept inside this app on this device and work without internet. Tap a question and the app opens the best-matching page.</p>
+ return bookSearchCard()+vBookmarks()+`<h2>Your books</h2><p class="small muted" style="margin:-4px 0 14px">Add answer books and notes (PDF) for each subject and university. They are kept inside this app on this device and work without internet. Tap a question and the app opens the best-matching page. Set each book as <b>PYQ answers</b> (searched first) or <b>Reference book</b> (used only after your answers).</p>
  <div class="card"><div class="ctrl"><label class="small" for="psub">Subject</label><select id="psub">${ORD.map(i=>`<option value="${i}" ${i===ui.psub?'selected':''}>${esc(SUBJ[i])}</option>`).join('')}</select>${seg('puni',UNI3,ui.puni)}</div>
  <button class="drop" id="pfbtn" style="display:block;width:100%;cursor:pointer;font:inherit;color:inherit">
  <b>Add PDF books</b><div class="small muted">for ${esc(SUBJ[ui.psub])} · ${UNI3[ui.puni]}. Choose one or many; up to 2 GB each or more, as long as the device has space.</div></button>
@@ -498,6 +504,7 @@ function fileRow(id,f){const bk=idx.has(id);
  return `<div class="file"><div><div class="nm">${esc(f.n)}</div><div class="meta" style="margin-top:4px"><span class="tag">${UNI3[f.u]}</span><span>${size(f.sz||0)}</span>${f.pg&&f.tv===TXV?`<span>${f.pg} pages${f.tp!=null?` · text on ${f.tp}`:''}</span>`:'<span>Reading pages…</span>'}${f.nt===0?'<span class="tag due">No text — scanned PDF</span>':''}</div></div>
  <div class="acts"><button class="btn sm" data-fo="${esc(id)}">Open</button>
  <select data-fs="${esc(id)}" aria-label="Subject">${ORD.map(i=>`<option value="${i}" ${i===f.s?'selected':''}>${esc(SUBJ[i])}</option>`).join('')}</select>
+ <select data-fk="${esc(id)}" aria-label="Book type"><option value="a" ${isAns(id)?'selected':''}>PYQ answers · 1st</option><option value="r" ${isAns(id)?'':'selected'}>Reference book · 2nd</option></select>
  <select data-fu="${esc(id)}" aria-label="University">${UNI3.map((x,i)=>`<option value="${i}" ${i===f.u?'selected':''}>${x}</option>`).join('')}</select>
  <button class="btn sm hot" data-fd="${esc(id)}">Delete</button></div></div>`}
 let upQ=Promise.resolve(),rdQ=Promise.resolve();
@@ -579,7 +586,7 @@ function vActs(){if(!vOn())return;const b=$('#vbar'),k=V.k,p=k&&S.p[k],t=today()
  (k?(p?(p.due&&p.due<=t?`<button class="btn sm pri" data-rv="${esc(k)}" data-ok="1">Revised</button><button class="btn sm" data-rv="${esc(k)}" data-ok="0">Forgot</button>`:`<span class="small muted">${p.m?'Mastered':'Revise '+nice(p.due)}</span>`):`<button class="btn sm" id="vmark">Mark studied</button>`):'');}
 function vSrc(){const s=$('#vsrc');
  if(READER&&!V.k){s.innerHTML=`<span class="lbl">Book:</span><select id="rbk" aria-label="Book">${ORD.map(i=>{const fs=filesFor(i);return fs.length?`<optgroup label="${esc(SUBJ[i])}">${fs.map(([id,f])=>`<option value="${esc(id)}" ${id===V.f?'selected':''}>${esc(f.n)}</option>`).join('')}</optgroup>`:''}).join('')}</select>`;return}
- const many=new Set(V.c.map(c=>c.f)).size>1;s.innerHTML=V.c.length?'<span class="lbl">Matches:</span>'+V.c.map((c,i)=>`<button data-ci="${i}" class="${i===V.ci?'on':''}">p.${c.pg} · ${c.saved?'Saved':c.vi?'From book index':c.toc?'Index page':c.ex?'Exact question':c.hd?'Topic heading':i===0?'Best match':'Also mentions'}${many?' · '+esc((S.f[c.f]||{}).n||'Book'):''}</button>`).join('')+(V.k&&!V.searched?'<button data-find="1">Find other matches</button>':'')
+ const many=new Set(V.c.map(c=>c.f)).size>1;s.innerHTML=V.c.length?'<span class="lbl">Matches:</span>'+V.c.map((c,i)=>`<button data-ci="${i}" class="${i===V.ci?'on':''}">p.${c.pg} · ${(c.ref?'Book · ':'')+(c.saved?'Saved':c.vi?'From book index':c.toc?'Index page':c.ex?'Exact question':c.hd?'Topic heading':i===0?'Best match':'Also mentions')}${many?' · '+esc((S.f[c.f]||{}).n||'Book'):''}</button>`).join('')+(V.k&&!V.searched?'<button data-find="1">Find other matches</button>':'')
  :(V.f?`<span class="small muted">${esc((S.f[V.f]||{}).n||'')}</span>`:'');}
 function savedLink(k){const a=S.a[k];if(!a)return null;if(S.f[a.f])return a;
  if(a.n){const hit=Object.entries(S.f).find(([id,f])=>f.n===a.n);if(hit)return {f:hit[0],pg:a.pg}}return null;}
@@ -601,7 +608,9 @@ async function find(tok){const q=qText(V.k);if(!q)return;V.searched=true;
    tp+=pages.filter(x=>x.length>40).length;np+=pages.length;
    for(const [pg,sc,ph,vi,toc,hd] of search(pages,V.tk,q.x))all.push({f:id,pg,sc:sc*(mine(f)?1:.9),ex:ph>=.85&&!toc,vi,toc,hd})}catch(e){err=e.message||String(e)}}
  if(tok!==V.tok)return;
- const saved=all.filter(c=>c.saved),rest=all.filter(c=>!c.saved&&!saved.some(s=>s.f===c.f&&s.pg===c.pg)).sort((a,b)=>b.sc-a.sc).slice(0,4);
+ const saved=all.filter(c=>c.saved),left=all.filter(c=>!c.saved&&!saved.some(s=>s.f===c.f&&s.pg===c.pg)).sort((a,b)=>b.sc-a.sc);
+ /* your PYQ answer PDFs first, then reference books */
+ const ans=left.filter(c=>isAns(c.f)).slice(0,3),ref=left.filter(c=>!isAns(c.f)).slice(0,ans.length?2:4);ref.forEach(c=>c.ref=1);const rest=[...ans,...ref];
  V.c=[...saved,...rest];V.ci=0;vSrc();
  if(!V.c.length){const why=err?'Search failed: '+esc(err):np&&!tp?'This book has no searchable text (it is scanned or made of pictures).':`No page matched (searched ${np} pages, text found on ${tp}).`;
   V.f=fs[0][0];V.pg=1;vActs();$('#vsrc').innerHTML=`<span class="small muted" style="white-space:normal">${why} Go to the answer and tap “Save this page”.</span>`;showPage(fs[0][0],1);return}
@@ -853,7 +862,7 @@ async function bookSearch(){const q=(ui.bq||'').trim(),box=$('#bkres');if(!box)r
    const hs=headOf(p,i);if(hs&&(hs.includes(ph)||words.every(w=>hs.includes(' '+w+' ')))){sc+=1000;tag='Topic heading'}
    else if(at>=0&&!inP(i-1)&&runs[i]>=2){sc+=40*Math.min(runs[i],8);tag='Topic starts'}
    const k=at>=0?at:t.indexOf(' '+words[0]+' ');res.push({id,n:f.n,pg:i+1,sc,tag,snip:t.slice(Math.max(0,k-80),k+ph.length+100).trim()})}}
- res.sort((a,b)=>b.sc-a.sc||a.n.localeCompare(b.n)||a.pg-b.pg);
+ res.sort((a,b)=>(isAns(b.id)-isAns(a.id))||b.sc-a.sc||a.n.localeCompare(b.n)||a.pg-b.pg);
  const re=new RegExp('\\b('+words.map(w=>w.replace(/[^a-z0-9]/g,'')).filter(Boolean).join('|')+')\\b','g'),hl=s=>esc(s).replace(re,'<mark>$1</mark>');
  const more=skipped?` · ${skipped} book${skipped>1?'s are':' is'} still being read`:'';
  ui.bqr=res.length?`<p class="small muted" style="margin:4px 0 8px">${res.length>150?'First 150 of ':''}${res.length} page${res.length>1?'s':''} found${more}</p>`+res.slice(0,150).map(r=>`<button class="sres" data-bsr="${esc(r.id)}" data-pg="${r.pg}"><b>${esc(r.n)}</b> · page ${r.pg}${r.tag?` <span class="tag rep">${r.tag}</span>`:''}<span class="small muted">…${hl(r.snip)}…</span></button>`).join('')
@@ -1142,7 +1151,8 @@ main.addEventListener('change',e=>{const c=e.target;
  else if(c.id==='bkss'){ui.bqs=+c.value;bookSearch()}
 
  else if(c.dataset.fs){const f=S.f[c.dataset.fs];if(f){f.s=+c.value;save();render()}}
- else if(c.dataset.fu){const f=S.f[c.dataset.fu];if(f){f.u=+c.value;save();render()}}});
+ else if(c.dataset.fu){const f=S.f[c.dataset.fu];if(f){f.u=+c.value;save();render()}}
+ else if(c.dataset.fk){const f=S.f[c.dataset.fk];if(f){f.k=c.value;save();render();toast(c.value==='a'?f.n+' is searched first':f.n+' is used after your PYQ answers')}}});
 main.addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('details.ch'))return;const ci=d.dataset.ci;
  if(d.open&&!ui.open.has(ci)){ui.open.add(ci);render()}else if(!d.open)ui.open.delete(ci)},true);
 let st,bst;main.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.nt){setNote(e.target.dataset.nt,e.target.value);return}
@@ -1164,7 +1174,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&QS.length
  await loadState();applyTheme();
  try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist()}catch(e){}
  if(!READER&&!NATIVE&&'serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
- try{const d=await (await fetch('questions.json?v=2.7')).json();
+ try{const d=await (await fetch('questions.json?v=2.8')).json();
   SUBJ=d.subjects;ORD=d.order||SUBJ.map((_,i)=>i);CH=d.chapters;if(!ORD.includes(ui.sub))ui.sub=ORD[0];ui.psub=ui.sub;
   for(const [k,u,c,t,x,y] of d.q){const s=CH[c][0];let q=QK.get(k);if(!q){q={k,s,t,x,ch:[-1,-1],y:[[],[]]};QK.set(k,q);QS.push(q)}if(q.ch[u]<0)q.ch[u]=c;q.y[u]=y?y.split(' '):[];}
  }catch(e){$('#main').innerHTML='<div class="empty">The question bank could not load. Close and reopen the app.</div>';return}
