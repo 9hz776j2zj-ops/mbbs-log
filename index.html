@@ -110,6 +110,8 @@ th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:60
 .viewer{position:fixed;inset:0;height:100dvh;z-index:30;background:var(--bg);display:none;flex-direction:column}
 .viewer.on{display:flex}
 @media(min-width:900px){.viewer{left:auto;width:var(--vw);border-left:1px solid var(--rule);z-index:15}}
+@media(min-width:900px){.viewer.full{left:0;width:auto;border-left:0;z-index:22}}@media(max-width:899px){.vbar .wonly{display:none}}
+.pgs.two{display:grid;grid-template-columns:repeat(2,max-content);column-gap:10px;width:max-content;min-width:100%;justify-content:center;margin:0 auto}.pgs.two .pg{margin:8px 0}
 .vh{display:flex;gap:10px;align-items:flex-start;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:var(--hd);color:var(--hdi)}
 .vh .x{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:color-mix(in srgb,var(--hdi) 12%,transparent);font-size:18px;line-height:1;color:inherit}
 .vq{font-weight:600;font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-top:2px}
@@ -196,6 +198,6 @@ textarea{width:100%;min-height:90px}
 <section id="bed" aria-label="Notebook"><div id="btop"></div><div id="bstage"><div id="bpage"><canvas id="bcv"></canvas><canvas id="blive"></canvas></div></div><div id="bov"></div></section>
 <div id="toast"><span id="tmsg"></span><button id="tundo">Undo</button></div>
 <input type="file" id="impf" accept="application/json,.json" hidden>
-<script src="app.js?v=2.1"></script>
+<script src="app.js?v=2.2"></script>
 </body>
 </html>

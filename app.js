@@ -1,4 +1,4 @@
-const APPV='2.1';
+const APPV='2.2';
 /* Final MBBS Study Log — offline app. Everything is stored on this device. */
 {
 const $=s=>document.querySelector(s);
@@ -521,18 +521,22 @@ function route(){const h=location.hash.slice(1),nv=['today','questions','revise'
 addEventListener('hashchange',route);
 
 /* ---------- answer viewer ---------- */
-const V={k:null,c:[],ci:0,f:null,pg:1,z:1,n:0,tk:[],tok:0,searched:false};
+const V={k:null,c:[],ci:0,f:null,pg:1,z:1,n:0,tk:[],tok:0,searched:false,full:localStorage.getItem('mbbsVFull')!=='0',two:localStorage.getItem('mbbsVTwo')==='1'};
 const wide=()=>matchMedia('(min-width:900px)').matches;
 const vOn=()=>$('#vw').classList.contains('on');
-function showV(){$('#vw').classList.add('on');$('#vw').classList.remove('min');document.body.classList.toggle('split',wide());}
+function vMode(){const w=$('#vw');w.classList.toggle('full',V.full);w.classList.toggle('two',V.two);document.body.classList.toggle('split',vOn()&&wide()&&!V.full)}
+const cvW=()=>{const w=$('#vpage').clientWidth-24;return Math.max(150,V.two?(w-10)/2:w)};
+function showV(){$('#vw').classList.add('on');$('#vw').classList.remove('min');vMode();}
 function closeV(quiet){if(!vOn())return;HL.on=false;HL.menu=false;$('#vpage').classList.remove('hlon');vTools();$('#vw').classList.remove('on');document.body.classList.remove('split');V.k=null;V.f=null;V.tok++;if(!quiet&&QS.length)render();}
 $('#vx').onclick=()=>closeV();
 function vMsg(h){cvReset();$('#vpage').innerHTML=`<div class="vmsg">${h}</div>`}
 function vActs(){if(!vOn())return;const b=$('#vbar'),k=V.k,p=k&&S.p[k],t=today(),sv=k&&S.a[k]&&V.f&&S.a[k].f===V.f&&S.a[k].pg===V.pg;
- b.innerHTML=(V.f?`<button class="ic" id="vprev" aria-label="Previous page">‹</button><input type="number" id="vpn" min="1" inputmode="numeric" enterkeyhint="go" value="${V.pg}" aria-label="Page number"><span class="small muted">/ ${V.n||'…'}</span><button class="ic" id="vnext" aria-label="Next page">›</button>
+ const two='<svg viewBox="0 0 24 24"><path d="M3 5h8v14H3zM13 5h8v14h-8z"/></svg>',full=V.full?'<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+ b.innerHTML=`<button class="btn sm" id="vback">‹ Back</button>`+(V.f?`<button class="ic" id="vprev" aria-label="Previous page">‹</button><input type="number" id="vpn" min="1" inputmode="numeric" enterkeyhint="go" value="${V.pg}" aria-label="Page number"><span class="small muted">/ ${V.n||'…'}</span><button class="ic" id="vnext" aria-label="Next page">›</button>
  <button class="ic" id="vzo" aria-label="Zoom out">−</button><button class="ic" id="vzi" aria-label="Zoom in">+</button>
  <button class="ic ${HL.on?'act':''}" id="vhl" aria-label="Highlighter" title="Highlighter"><svg viewBox="0 0 24 24"><path d="M15 4l5 5-9 9H6v-5z M4 21h8"/></svg></button>
- <button class="ic ${S.bm[mkey(V.f,V.pg)]?'act':''}" id="vbmk" aria-label="Bookmark" title="Bookmark this page"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>`:'')+'<span class="sp"></span>'+
+ <button class="ic ${S.bm[mkey(V.f,V.pg)]?'act':''}" id="vbmk" aria-label="Bookmark" title="Bookmark this page"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
+ <button class="ic ${V.two?'act':''}" id="vtwo" aria-label="Two pages side by side" title="Two pages side by side">${two}</button><button class="ic wonly" id="vfull" aria-label="${V.full?'Exit full screen':'Full screen'}" title="${V.full?'Exit full screen':'Full screen'}">${full}</button>`:'')+'<span class="sp"></span>'+
  (k&&V.f?`<button class="btn sm ${sv?'':'pri'}" id="vsave">${sv?'Saved as answer':'Save this page'}</button>`:'')+
  (k?(p?(p.due&&p.due<=t?`<button class="btn sm pri" data-rv="${esc(k)}" data-ok="1">Revised</button><button class="btn sm" data-rv="${esc(k)}" data-ok="0">Forgot</button>`:`<span class="small muted">${p.m?'Mastered':'Revise '+nice(p.due)}</span>`):`<button class="btn sm" id="vmark">Mark studied</button>`):'');}
 function vSrc(){const s=$('#vsrc');
@@ -643,9 +647,9 @@ async function hlPage(page,vp,sc,holder){if(!V.k||!V.tk.length)return;
   const tx=L.Util.transform(vp.transform,it.transform),h=Math.hypot(tx[2],tx[3]),w=it.width*sc,el=document.createElement('div');el.className=show?'h q':'h';
   el.style.cssText=`left:${tx[4]}px;top:${tx[5]-h}px;width:${w}px;height:${h*1.15}px`;holder.appendChild(el);if(first===null)first=tx[5]-h;}
  if(first!==null&&CV.jump){$('#vpage').scrollTop=holder.offsetTop+Math.max(0,first-80);}CV.jump=false;}
-async function buildCV(fid,d){const box=$('#vpage');cvReset();CV.fid=fid;CV.d=d;CV.z=V.z;CV.W=Math.max(200,box.clientWidth-24);
+async function buildCV(fid,d){const box=$('#vpage');cvReset();CV.fid=fid;CV.d=d;CV.z=V.z;CV.W=cvW();CV.two=V.two;
  const p1=await d.getPage(1),b=p1.getViewport({scale:1}),w=CV.W*CV.z,h=w*b.height/b.width;
- const wrap=document.createElement('div');wrap.className='pgs';
+ const wrap=document.createElement('div');wrap.className='pgs'+(V.two?' two':'');
  for(let i=1;i<=d.numPages;i++){const el=document.createElement('div');el.className='pg';el.dataset.p=i;el.style.width=w+'px';el.style.height=h+'px';el.innerHTML=`<div class="pn">${i}</div>`;wrap.appendChild(el);CV.slots.push(el)}
  box.innerHTML='';box.appendChild(wrap);
  CV.obs=new IntersectionObserver(es=>{for(const e of es){const i=+e.target.dataset.p;if(e.isIntersecting)drawSlot(i);else if(Math.abs(i-V.pg)>4)freeSlot(i)}},{root:box,rootMargin:'900px 0px'});
@@ -670,8 +674,8 @@ function rezoom(nz,ax,ay){nz=Math.min(4,Math.max(.3,nz));const box=$('#vpage');
   const top=box.scrollTop,bot=top+box.clientHeight;CV.slots.forEach((el,k)=>{if(el.offsetTop<bot+900&&el.offsetTop+el.offsetHeight>top-900)drawSlot(k+1)})},120);}
 async function showPage(fid,pg,hl){const tok=V.tok;V.f=fid;
  try{const d=await openDoc(fid);if(tok!==V.tok)return;V.n=d.numPages;pg=Math.min(Math.max(1,pg|0||1),d.numPages);V.pg=pg;vActs();
-  const box=$('#vpage'),W=Math.max(200,box.clientWidth-24);
-  if(CV.fid!==fid||CV.z!==V.z||Math.abs(CV.W-W)>2||!box.querySelector('.pgs'))await buildCV(fid,d);
+  const box=$('#vpage'),W=cvW();
+  if(CV.two!==V.two||CV.fid!==fid||CV.z!==V.z||Math.abs(CV.W-W)>2||!box.querySelector('.pgs'))await buildCV(fid,d);
   if(tok!==V.tok)return;
   const el=CV.slots[pg-1];CV.lock=true;box.scrollTop=el.offsetTop-8;
   /* highlight the question on the page it was opened at */
@@ -690,7 +694,10 @@ $('#vpage').addEventListener('scroll',()=>{if(!CV.slots.length||CV.lock)return;c
 $('#vsrc').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.find){find(V.tok);return}
  V.ci=+b.dataset.ci;vSrc();showPage(V.c[V.ci].f,V.c[V.ci].pg,1);});
 $('#vbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
- if(b.id==='vprev')showPage(V.f,V.pg-1);else if(b.id==='vnext')showPage(V.f,V.pg+1);
+ if(b.id==='vback')closeV();
+ else if(b.id==='vprev')showPage(V.f,V.pg-(V.two?2:1));else if(b.id==='vnext')showPage(V.f,V.pg+(V.two?2:1));
+ else if(b.id==='vtwo'){V.two=!V.two;localStorage.setItem('mbbsVTwo',V.two?'1':'0');vMode();vActs();if(V.f)showPage(V.f,V.pg)}
+ else if(b.id==='vfull'){V.full=!V.full;localStorage.setItem('mbbsVFull',V.full?'1':'0');vMode();vActs();if(V.f)setTimeout(()=>showPage(V.f,V.pg),60)}
  else if(b.id==='vhl'){hlMode(!HL.on)}else if(b.id==='vbmk'){HL.menu=!HL.menu;if(HL.on){HL.on=false;$('#vpage').classList.remove('hlon')}vTools()}else if(b.id==='vzi'){rezoom(V.z*1.25)}else if(b.id==='vzo'){rezoom(V.z/1.25)}
  else if(b.id==='vsave'&&V.k){S.a[V.k]={f:V.f,pg:V.pg,n:(S.f[V.f]||{}).n};save();V.c=[{f:V.f,pg:V.pg,saved:1},...V.c.filter(c=>!c.saved&&!(c.f===V.f&&c.pg===V.pg))];V.ci=0;vSrc();vActs();render();toast('Saved — this page opens next time')}
  else if(b.id==='vmark')mark(V.k,true);else if(b.dataset.rv)revise(b.dataset.rv,b.dataset.ok==='1');});
@@ -700,7 +707,7 @@ $('#vbar').addEventListener('input',e=>{if(e.target.id==='vpn')goPn(e.target,fal
 $('#vbar').addEventListener('keydown',e=>{if(e.target.id==='vpn'&&(e.key==='Enter'||e.keyCode===13)){e.preventDefault();goPn(e.target,true)}});
 $('#vw').addEventListener('click',e=>{const a=e.target.closest('[data-psub]');if(a){ui.psub=+a.dataset.psub;closeV(true)}});
 addEventListener('keydown',e=>{if(!vOn()||busyInput())return;if(e.key==='Escape')closeV();else if(e.key==='ArrowRight'&&V.f)showPage(V.f,V.pg+1);else if(e.key==='ArrowLeft'&&V.f)showPage(V.f,V.pg-1)});
-let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(vOn()){document.body.classList.toggle('split',wide());if(V.f)showPage(V.f,V.pg)}},250)});
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(vOn()){vMode();if(V.f)showPage(V.f,V.pg)}},250)});
 /* swipe left / right on the page to turn pages */
 {let sx=0,sy=0;const pgEl=$('#vpage');pgEl.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
  let pin=null;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
@@ -774,7 +781,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&QS.length
  await loadState();applyTheme();
  try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist()}catch(e){}
  if(!NATIVE&&'serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
- try{const d=await (await fetch('questions.json?v=2.1')).json();
+ try{const d=await (await fetch('questions.json?v=2.2')).json();
   SUBJ=d.subjects;ORD=d.order||SUBJ.map((_,i)=>i);CH=d.chapters;if(!ORD.includes(ui.sub))ui.sub=ORD[0];ui.psub=ui.sub;
   for(const [k,u,c,t,x,y] of d.q){const s=CH[c][0];let q=QK.get(k);if(!q){q={k,s,t,x,ch:[-1,-1],y:[[],[]]};QK.set(k,q);QS.push(q)}if(q.ch[u]<0)q.ch[u]=c;q.y[u]=y?y.split(' '):[];}
  }catch(e){$('#main').innerHTML='<div class="empty">The question bank could not load. Close and reopen the app.</div>';return}
