@@ -1,4 +1,4 @@
-const APPV='2.5';
+const APPV='2.6';
 /* Final MBBS Study Log — offline app. Everything is stored on this device. */
 {
 const $=s=>document.querySelector(s);
@@ -41,7 +41,7 @@ async function iput(st,k,v){const d=await idb();return new Promise((res,rej)=>{c
 async function idel(st,k){try{const d=await idb();await new Promise(res=>{const t=d.transaction(st,'readwrite');t.objectStore(st).delete(k);t.oncomplete=res;t.onerror=res})}catch(e){}}
 
 /* ---------- state ---------- */
-const blank=()=>({p:{},v:{},c:{},f:{},a:{},hl:{},bm:{},n:{},m:{},bx:{},vn:{},vl:{},set:{uni:2,rt:'20:00',th:0,rem:0}});
+const blank=()=>({p:{},v:{},c:{},f:{},a:{},hl:{},bm:{},n:{},m:{},bx:{},vn:{},vl:{},qb:{},set:{uni:2,rt:'20:00',th:0,rem:0}});
 let S=blank();
 const ui={v:'today',sub:0,uni:2,typ:0,st:0,sort:0,q:'',open:new Set(),lim:200,psub:0,puni:2};
 let saveT=null,persisted=null;
@@ -261,13 +261,13 @@ function remind(){return `<div class="card"><h2>Daily revision reminder</h2><p c
 function vPal(){const cur=thIdx();return `<div class="card" id="colours"><h2>App colours</h2><div class="pal">${THEMES.map((t,i)=>`<button data-th="${i}" class="${cur===i?'on':''}" aria-pressed="${cur===i}"><div class="sw"><i style="background:${t[1].hd}"></i><b style="background:${t[1].hot}"></b></div><span>${t[0]}</span></button>`).join('')}</div></div>`}
 
 function filtered(){const u=ui.uni,s=ui.sub,t=ui.typ,qq=ui.q.trim().toLowerCase();
- return allQ().filter(q=>q.s===s&&q.t===t&&inUni(q,u)&&(!ui.st||(ui.st===1?!S.p[q.k]:ui.st===2?!!S.p[q.k]:yrs(q).length>=3))&&(!qq||q.x.toLowerCase().includes(qq)));}
+ return allQ().filter(q=>q.s===s&&q.t===t&&inUni(q,u)&&(!ui.st||(ui.st===1?!S.p[q.k]:ui.st===2?!!S.p[q.k]:ui.st===4?!!S.qb[q.k]:yrs(q).length>=3))&&(!qq||q.x.toLowerCase().includes(qq)));}
 function qRow(q){const p=S.p[q.k],y=yrs(q),t=today();
  return `<div class="q ${p?'done':''} ${V.k===q.k?'sel':''}"><input type="checkbox" data-k="${esc(q.k)}" ${p?'checked':''} aria-label="Studied"><button class="t" data-open="${esc(q.k)}">${esc(q.x)}</button>
  <div class="meta">${y.length>1?`<span class="tag rep">Asked ${y.length}×</span>`:''}${y.length?`<span>${esc(y.join(', '))}</span>`:''}
  ${q.own?'<span class="tag">My question</span>':UNI.filter((_,i)=>q.ch[i]>=0).map(x=>`<span class="tag">${x}</span>`).join('')}
  ${S.a[q.k]?'<span class="tag rep">Answer saved</span>':''}
- ${p?(p.m?'<span class="tag rep">Mastered</span>':`<span class="${p.due<=t?'tag due':''}">Studied ${nice(p.d)} · revise ${p.due<=t?'today':nice(p.due)}</span>`):''}<button class="tag nbt ${S.n[q.k]?'has':''}" data-note="${esc(q.k)}">${S.n[q.k]?'✎ Note':'+ Note'}</button><button class="tag nbt ${VO.k===q.k?'recon':''}" data-rec="${esc(q.k)}">${recLabel(q.k)}</button></div>${voiceRow(q.k)}
+ ${p?(p.m?'<span class="tag rep">Mastered</span>':`<span class="${p.due<=t?'tag due':''}">Studied ${nice(p.d)} · revise ${p.due<=t?'today':nice(p.due)}</span>`):''}<button class="tag nbt star ${S.qb[q.k]?'has':''}" data-star="${esc(q.k)}" aria-pressed="${!!S.qb[q.k]}">${S.qb[q.k]?'★ Starred':'☆ Star'}</button><button class="tag nbt ${S.n[q.k]?'has':''}" data-note="${esc(q.k)}">${S.n[q.k]?'✎ Note':'+ Note'}</button><button class="tag nbt ${VO.k===q.k?'recon':''}" data-rec="${esc(q.k)}">${recLabel(q.k)}</button></div>${voiceRow(q.k)}
  ${ui.nk===q.k?`<div class="qnote"><textarea data-nt="${esc(q.k)}" rows="5" placeholder="Your own note for this question: key points, mnemonics, page numbers…">${esc(noteOf(q.k))}</textarea><div class="ctrl" style="margin:6px 0 0"><button class="btn sm pri" data-ndone="1">Done</button><span class="small muted">Saved as you type</span></div></div>`:S.n[q.k]?`<button class="npv" data-note="${esc(q.k)}">${esc(noteOf(q.k).slice(0,220))}${noteOf(q.k).length>220?'…':''}</button>`:''}</div>`;}
 function fixTyp(){if(!allQ().some(q=>q.s===ui.sub&&q.t===ui.typ))ui.typ=ui.typ?0:1}
 function vQuestions(){const list=filtered(),u=ui.uni,all=allQ().filter(q=>q.s===ui.sub&&q.t===ui.typ&&inUni(q,u)),done=all.filter(q=>S.p[q.k]).length,nf=filesFor(ui.sub).length;
@@ -280,7 +280,7 @@ function vQuestions(){const list=filtered(),u=ui.uni,all=allQ().filter(q=>q.s===
    return `<details class="ch" data-ci="${ci}" ${op?'open':''}><summary>${esc(nm)}${u===2&&un?` <span class="tag">${un}</span>`:''}<span class="ct">${d}/${qs.length}</span></summary>${op?qs.map(qRow).join(''):''}</details>`}).join('');}
  return `<div class="subs">${ORD.map(i=>`<button data-sub="${i}" class="${i===ui.sub?'on':''}">${esc(SUBJ[i])}</button>`).join('')}</div>
  <div class="ctrl">${seg('typ',['Long questions','Short notes'],ui.typ)}${seg('uni',['MKCG','SCB','Both'],u)}</div>
- <div class="ctrl">${seg('st',['All','To study','Studied','Asked 3+ times'],ui.st)}${seg('sort',['By chapter','Most asked'],ui.sort)}<input type="search" id="qs" placeholder="Search questions" value="${esc(ui.q)}" style="flex:1 1 200px"></div>
+ <div class="ctrl">${seg('st',['All','To study','Studied','Asked 3+ times','★ Starred'],ui.st)}${seg('sort',['By chapter','Most asked'],ui.sort)}<input type="search" id="qs" placeholder="Search questions" value="${esc(ui.q)}" style="flex:1 1 200px"></div>
  <p class="small muted" style="margin:2px 0 12px">${esc(SUBJ[ui.sub])}: <b style="color:var(--ink)">${done} of ${all.length}</b> studied. Tap a question to open its answer${nf?` in your ${nf} ${esc(SUBJ[ui.sub])} book${nf>1?'s':''}`:` — <a href="#books" data-psub="${ui.sub}">add a ${esc(SUBJ[ui.sub])} book</a> first`}; tick the box when studied.</p>
  ${body}
  ${notesCard()}${voiceCard()}
@@ -297,6 +297,7 @@ function vRevise(){const due=dueList(),t=today(),up=[];for(let i=1;i<=7;i++){con
  <div class="small muted">Revision ${(p.st||0)+1} of ${INT.length} · studied ${nice(p.d)}${p.due<t?` · <span style="color:var(--hot)">overdue since ${nice(p.due)}</span>`:''}${S.a[k]?' · answer saved':''}</div></div>
  <div class="acts"><button class="btn sm pri" data-rv="${esc(k)}" data-ok="1">Revised</button><button class="btn sm" data-rv="${esc(k)}" data-ok="0">Forgot</button></div></div>`}).join('')}`:'').join('')
  :`<div class="empty">Nothing due today. Tick questions as you study them and they come back here on schedule.</div>`}
+ ${starSec()}
  <div class="card" style="margin-top:18px"><h2>Coming up this week</h2>${up.map(([d,n])=>`<div class="hb"><span>${nice(d)}</span><div class="bar"><i style="width:${n/mx*100}%"></i></div><span style="text-align:right">${n}</span></div>`).join('')}</div>`;}
 
 /* ---------- Books library ---------- */
@@ -537,7 +538,7 @@ $('#vnt').addEventListener('input',e=>{if(V.k){setNote(V.k,e.target.value);const
 function vMsg(h){cvReset();$('#vpage').innerHTML=`<div class="vmsg">${h}</div>`}
 function vActs(){if(!vOn())return;const b=$('#vbar'),k=V.k,p=k&&S.p[k],t=today(),sv=k&&S.a[k]&&V.f&&S.a[k].f===V.f&&S.a[k].pg===V.pg;
  const two='<svg viewBox="0 0 24 24"><path d="M3 5h8v14H3zM13 5h8v14h-8z"/></svg>',full=V.full?'<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
- b.innerHTML=`<button class="btn sm" id="vback">‹ Back</button>`+(V.f?`<button class="ic" id="vprev" aria-label="Previous page">‹</button><input type="number" id="vpn" min="1" inputmode="numeric" enterkeyhint="go" value="${V.pg}" aria-label="Page number"><span class="small muted">/ ${V.n||'…'}</span><button class="ic" id="vnext" aria-label="Next page">›</button>
+ b.innerHTML=`<button class="btn sm" id="vback">‹ Back</button>${V.k?`<button class="ic ${S.qb[V.k]?'act':''}" id="vstar" aria-label="${S.qb[V.k]?'Unstar question':'Star question'}" title="Star this question to revise later"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" ${S.qb[V.k]?'fill="currentColor"':''}/></svg></button>`:''}`+(V.f?`<button class="ic" id="vprev" aria-label="Previous page">‹</button><input type="number" id="vpn" min="1" inputmode="numeric" enterkeyhint="go" value="${V.pg}" aria-label="Page number"><span class="small muted">/ ${V.n||'…'}</span><button class="ic" id="vnext" aria-label="Next page">›</button>
  <button class="ic" id="vzo" aria-label="Zoom out">−</button><button class="ic" id="vzi" aria-label="Zoom in">+</button>
  <button class="ic ${HL.on?'act':''}" id="vhl" aria-label="Highlighter" title="Highlighter"><svg viewBox="0 0 24 24"><path d="M15 4l5 5-9 9H6v-5z M4 21h8"/></svg></button>
  <button class="ic ${S.bm[mkey(V.f,V.pg)]?'act':''}" id="vbmk" aria-label="Bookmark" title="Bookmark this page"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
@@ -710,6 +711,7 @@ $('#vsrc').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  V.ci=+b.dataset.ci;vSrc();showPage(V.c[V.ci].f,V.c[V.ci].pg,1);});
 $('#vbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.id==='vback')closeV();
+ else if(b.id==='vstar'&&V.k)star(V.k);
  else if(b.id==='vrm'){V.rm=RMODES[(RMODES.indexOf(V.rm)+1)%3];localStorage.setItem('mbbsRead',V.rm);applyRead();vActs();toast(V.rm==='night'?'Night reading':V.rm==='sepia'?'Sepia reading':'Normal colours')}
  else if(b.id==='vrec'&&V.k)recStart(V.k);
  else if(b.id==='vwr')wrMode(!WR.on);
@@ -937,7 +939,7 @@ async function backupText(){const ink={},img={};
  for(const k of await kvKeys('ink:')){const v=await iget('kv',k).catch(()=>null);if(v&&v.st&&v.st.length)ink[k.slice(4)]=v}
  for(const k of await kvKeys('img:')){const v=await iget('kv',k).catch(()=>null);if(v&&v.b)img[k.slice(4)]={t:v.t,d:b64(v.b)}}
  const voice={};for(const k of await kvKeys('voice:')){const v=await iget('kv',k).catch(()=>null);if(v&&v.b)voice[k.slice(6)]={t:v.t,d:b64(v.b)}}
- return JSON.stringify({app:'mbbs-log',v:3,from:/iPad|Macintosh/.test(navigator.userAgent)?'iPad':NATIVE?'Android':'browser',at:Date.now(),p:S.p,v2:S.v,c:S.c,a:S.a,hl:S.hl,bm:S.bm,n:S.n,m:S.m,bx:S.bx,vn:S.vn,vl:S.vl,set:S.set,boards:await allBoards(),ink,img,voice})}
+ return JSON.stringify({app:'mbbs-log',v:3,from:/iPad|Macintosh/.test(navigator.userAgent)?'iPad':NATIVE?'Android':'browser',at:Date.now(),p:S.p,v2:S.v,c:S.c,a:S.a,hl:S.hl,bm:S.bm,n:S.n,m:S.m,bx:S.bx,vn:S.vn,vl:S.vl,qb:S.qb,set:S.set,boards:await allBoards(),ink,img,voice})}
 async function doBackup(msgEl){const name='mbbs-log-backup-'+today()+'.json';
  try{await saveFile(name,await backupText(),'application/json');S.set.lb=today();save();if(msgEl)msgEl.textContent='Backup saved.';
   const LN=plug('LocalNotifications');if(LN){const at=new Date();at.setDate(at.getDate()+7);at.setHours(18,0,0,0);LN.cancel({notifications:[{id:3}]}).catch(()=>{}).then(()=>LN.schedule({notifications:[{id:3,title:'Back up MBBS Log',body:'It has been a week. Save a backup so your progress is safe.',schedule:{at,allowWhileIdle:true}}]})).catch(()=>{})}
@@ -1014,6 +1016,7 @@ async function syncMerge(o){const sum={p:0,n:0,v:0,hl:0};
  for(const [k,a] of Object.entries(o.a||{}))if(!S.a[k])S.a[k]={f:'',pg:a.pg,n:a.n};
  for(const [k,a] of Object.entries(o.hl||{})){const c=S.hl[k]||[];const m=uniqBy([...c,...a],x=>JSON.stringify(x));sum.hl+=m.length-c.length;S.hl[k]=m}
  for(const [k,b] of Object.entries(o.bm||{}))if(!S.bm[k]||(b.t||0)>(S.bm[k].t||0))S.bm[k]=b;
+ for(const [k,x] of Object.entries(o.qb||{})){const c=S.qb[k];if(!c)S.qb[k]=x;else c.r=[...new Set([...(c.r||[]),...(x.r||[])])].sort()}
  for(const [k,n] of Object.entries(o.n||{})){const c=S.n[k];if(!c){S.n[k]=n;sum.n++;continue}if(c.t===n.t)continue;
   if(c.t.includes(n.t))continue;if(n.t.includes(c.t)){S.n[k]=n;continue}S.n[k]={t:c.t+'\n\n— from my other device —\n'+n.t,d:today(),ts:Date.now()}}
  for(const [k,a] of Object.entries(o.vn||{})){const c=S.vn[k]||[];const m=uniqBy([...c,...a],x=>x.id);sum.v+=m.length-c.length;S.vn[k]=m}
@@ -1027,11 +1030,27 @@ async function syncMerge(o){const sum={p:0,n:0,v:0,hl:0};
  if(o.set){const keep={rem:S.set.rem,lb:S.set.lb,th:S.set.th};S.set={...o.set,...S.set,...keep};if(!S.set.ex&&o.set.ex)S.set.ex=o.set.ex}
  return sum}
 
+/* ---- starred questions: star any question, revise them later from the Revise tab ---- */
+function star(k){const was=S.qb[k];if(was)delete S.qb[k];else S.qb[k]={t:Date.now(),r:[]};save();render();vActs();
+ toast(was?'Removed from starred':'Starred — find it in Revise → Starred questions',()=>{if(was)S.qb[k]=was;else delete S.qb[k];save();render();vActs()})}
+function starSec(){const all=Object.entries(S.qb).map(([k,x])=>[k,x,qText(k)]).filter(a=>a[2]);if(!all.length)return `<div class="card" style="margin-top:18px"><h2>★ Starred questions</h2><p class="small" style="margin:0">Tap <b>☆ Star</b> under any question (or the star while reading its answer) to keep it here for quick revision.</p></div>`;
+ const f=ui.sbs??-1,subs=ORD.filter(i=>all.some(a=>a[2].s===i)),list=all.filter(a=>f<0||a[2].s===f),t=today();
+ const lastR=x=>(x.r||[]).slice(-1)[0]||'';list.sort((a,b)=>lastR(a[1]).localeCompare(lastR(b[1]))||a[1].t-b[1].t);
+ return `<h2 style="margin-top:22px">★ Starred questions <span class="muted small">${all.length}</span></h2>
+ <p class="small muted" style="margin:-4px 0 10px">Least recently revised first. Tap a question to open its answer, then tap Revised.</p>
+ <div class="subs"><button data-sbs="-1" class="${f<0?'on':''}">All ${all.length}</button>${subs.map(i=>`<button data-sbs="${i}" class="${f===i?'on':''}">${esc(SUBJ[i])} ${all.filter(a=>a[2].s===i).length}</button>`).join('')}</div>
+ ${list.map(([k,x,q])=>{const r=x.r||[],l=lastR(x);return `<div class="rv"><div><button class="t" data-open="${esc(k)}"><span class="tag">${q.t?'SN':'LQ'}</span> ${esc(q.x)}</button>
+ <div class="small muted">${esc(SUBJ[q.s])} · ${r.length?`revised ${r.length}× · last ${l===t?'today':nice(l)}`:'not revised yet'}${noteOf(k)?' · has note':''}</div></div>
+ <div class="acts"><button class="btn sm ${l===t?'':'pri'}" data-sok="${esc(k)}">${l===t?'Revised ✓':'Revised'}</button><button class="btn sm" data-star="${esc(k)}" aria-label="Remove star">☆ Unstar</button></div></div>`}).join('')}`}
+
 /* ---------- events ---------- */
 const main=$('#main');
 main.addEventListener('click',async e=>{const a=e.target.closest('a[data-psub]');if(a)ui.psub=+a.dataset.psub;
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.open){openAns(b.dataset.open);return}
+ if(b.dataset.star){star(b.dataset.star);return}
+ if(b.dataset.sok){const x=S.qb[b.dataset.sok];if(x){x.r=[...(x.r||[]),today()];save();render();toast('Revised · '+x.r.length+(x.r.length>1?' times':' time'))}return}
+ if(b.dataset.sbs!=null){ui.sbs=+b.dataset.sbs;render();return}
  if(b.dataset.note){ui.nk=ui.nk===b.dataset.note?null:b.dataset.note;render();const t=document.querySelector('textarea[data-nt]');if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}return}
  if(b.dataset.ndone){ui.nk=null;render();return}
  if(b.id==='nexp'){const m=$('#nmsg');m.textContent='Making the PDF…';b.disabled=true;
@@ -1108,7 +1127,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&QS.length
  await loadState();applyTheme();
  try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist()}catch(e){}
  if(!READER&&!NATIVE&&'serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
- try{const d=await (await fetch('questions.json?v=2.5')).json();
+ try{const d=await (await fetch('questions.json?v=2.6')).json();
   SUBJ=d.subjects;ORD=d.order||SUBJ.map((_,i)=>i);CH=d.chapters;if(!ORD.includes(ui.sub))ui.sub=ORD[0];ui.psub=ui.sub;
   for(const [k,u,c,t,x,y] of d.q){const s=CH[c][0];let q=QK.get(k);if(!q){q={k,s,t,x,ch:[-1,-1],y:[[],[]]};QK.set(k,q);QS.push(q)}if(q.ch[u]<0)q.ch[u]=c;q.y[u]=y?y.split(' '):[];}
  }catch(e){$('#main').innerHTML='<div class="empty">The question bank could not load. Close and reopen the app.</div>';return}
