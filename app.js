@@ -1,4 +1,4 @@
-const APPV='2.3';
+const APPV='2.5';
 /* Final MBBS Study Log — offline app. Everything is stored on this device. */
 {
 const $=s=>document.querySelector(s);
@@ -41,7 +41,7 @@ async function iput(st,k,v){const d=await idb();return new Promise((res,rej)=>{c
 async function idel(st,k){try{const d=await idb();await new Promise(res=>{const t=d.transaction(st,'readwrite');t.objectStore(st).delete(k);t.oncomplete=res;t.onerror=res})}catch(e){}}
 
 /* ---------- state ---------- */
-const blank=()=>({p:{},v:{},c:{},f:{},a:{},hl:{},bm:{},n:{},m:{},bx:{},set:{uni:2,rt:'20:00',th:0,rem:0}});
+const blank=()=>({p:{},v:{},c:{},f:{},a:{},hl:{},bm:{},n:{},m:{},bx:{},vn:{},vl:{},set:{uni:2,rt:'20:00',th:0,rem:0}});
 let S=blank();
 const ui={v:'today',sub:0,uni:2,typ:0,st:0,sort:0,q:'',open:new Set(),lim:200,psub:0,puni:2};
 let saveT=null,persisted=null;
@@ -267,7 +267,7 @@ function qRow(q){const p=S.p[q.k],y=yrs(q),t=today();
  <div class="meta">${y.length>1?`<span class="tag rep">Asked ${y.length}×</span>`:''}${y.length?`<span>${esc(y.join(', '))}</span>`:''}
  ${q.own?'<span class="tag">My question</span>':UNI.filter((_,i)=>q.ch[i]>=0).map(x=>`<span class="tag">${x}</span>`).join('')}
  ${S.a[q.k]?'<span class="tag rep">Answer saved</span>':''}
- ${p?(p.m?'<span class="tag rep">Mastered</span>':`<span class="${p.due<=t?'tag due':''}">Studied ${nice(p.d)} · revise ${p.due<=t?'today':nice(p.due)}</span>`):''}<button class="tag nbt ${S.n[q.k]?'has':''}" data-note="${esc(q.k)}">${S.n[q.k]?'✎ Note':'+ Note'}</button></div>
+ ${p?(p.m?'<span class="tag rep">Mastered</span>':`<span class="${p.due<=t?'tag due':''}">Studied ${nice(p.d)} · revise ${p.due<=t?'today':nice(p.due)}</span>`):''}<button class="tag nbt ${S.n[q.k]?'has':''}" data-note="${esc(q.k)}">${S.n[q.k]?'✎ Note':'+ Note'}</button><button class="tag nbt ${VO.k===q.k?'recon':''}" data-rec="${esc(q.k)}">${recLabel(q.k)}</button></div>${voiceRow(q.k)}
  ${ui.nk===q.k?`<div class="qnote"><textarea data-nt="${esc(q.k)}" rows="5" placeholder="Your own note for this question: key points, mnemonics, page numbers…">${esc(noteOf(q.k))}</textarea><div class="ctrl" style="margin:6px 0 0"><button class="btn sm pri" data-ndone="1">Done</button><span class="small muted">Saved as you type</span></div></div>`:S.n[q.k]?`<button class="npv" data-note="${esc(q.k)}">${esc(noteOf(q.k).slice(0,220))}${noteOf(q.k).length>220?'…':''}</button>`:''}</div>`;}
 function fixTyp(){if(!allQ().some(q=>q.s===ui.sub&&q.t===ui.typ))ui.typ=ui.typ?0:1}
 function vQuestions(){const list=filtered(),u=ui.uni,all=allQ().filter(q=>q.s===ui.sub&&q.t===ui.typ&&inUni(q,u)),done=all.filter(q=>S.p[q.k]).length,nf=filesFor(ui.sub).length;
@@ -283,7 +283,7 @@ function vQuestions(){const list=filtered(),u=ui.uni,all=allQ().filter(q=>q.s===
  <div class="ctrl">${seg('st',['All','To study','Studied','Asked 3+ times'],ui.st)}${seg('sort',['By chapter','Most asked'],ui.sort)}<input type="search" id="qs" placeholder="Search questions" value="${esc(ui.q)}" style="flex:1 1 200px"></div>
  <p class="small muted" style="margin:2px 0 12px">${esc(SUBJ[ui.sub])}: <b style="color:var(--ink)">${done} of ${all.length}</b> studied. Tap a question to open its answer${nf?` in your ${nf} ${esc(SUBJ[ui.sub])} book${nf>1?'s':''}`:` — <a href="#books" data-psub="${ui.sub}">add a ${esc(SUBJ[ui.sub])} book</a> first`}; tick the box when studied.</p>
  ${body}
- ${notesCard()}
+ ${notesCard()}${voiceCard()}
  <div class="card" style="margin-top:16px"><h2>Add a question</h2><form id="addf" class="ctrl"><select id="addt" aria-label="Type"><option value="0">Long question</option><option value="1" ${ui.typ?'selected':''}>Short note</option></select>
  <input type="text" id="addx" placeholder="Question text" required style="flex:1 1 240px"><button class="btn pri">Add</button></form></div>`;}
 
@@ -513,7 +513,8 @@ function vLog(){const t=today(),days=[];for(let i=0;i<14;i++)days.push(addD(t,-i
  ${days.map(d=>{const r=dayStats(d);return `<tr><td>${nice(d)}</td>${ORD.map(i=>`<td>${cell(r[i])}</td>`).join('')}<td>${r.reduce((a,o)=>a+o.r,0)}</td><td>${Math.round(minsOn(d))||'–'}</td></tr>`}).join('')}</tbody></table></div>
  <h2 style="margin-top:24px">All time</h2><div class="scroll card" style="padding:6px"><table><thead><tr><th>Subject</th><th>Long Q</th><th>Short notes</th><th>Videos</th><th>Focus min</th></tr></thead><tbody>
  ${ORD.map(i=>`<tr><td>${esc(SUBJ[i])}</td><td>${all[i].l}</td><td>${all[i].s}</td><td>${all[i].v}</td><td>${Math.round(Object.values(S.m).reduce((a,m)=>a+(m[i]||0),0))}</td></tr>`).join('')}</tbody></table></div>
- <div class="card" style="margin-top:18px"><h2>Backup and move to another device</h2><p class="small" style="margin:0 0 10px">Everything stays on this device. To keep your progress safe, or move it to your phone or iPad, save a backup file here and open it in the app on the other device. It holds your ticks, revisions, saved answer pages, video counts, notes, highlights, bookmarks, focus minutes, notebooks and your writing and added pages in books. Books themselves are not inside the backup — add them on each device.${S.set.lb?` Last backup: ${nice(S.set.lb)}.`:''}</p>
+ <div class="card" style="margin-top:18px"><h2>Backup and sync iPad ⇄ Android</h2><p class="small" style="margin:0 0 10px">Everything stays on this device. To keep your progress safe, or move it to your phone or iPad, save a backup file here and open it in the app on the other device. It holds your ticks, revisions, saved answer pages, video counts, notes, highlights, bookmarks, focus minutes, notebooks and your writing and added pages in books. Books themselves are not inside the backup — add them on each device.${S.set.lb?` Last backup: ${nice(S.set.lb)}.`:''}</p>
+ <ol class="small sync"><li>On the device you used last, tap <b>Save backup file</b> and send it to the other device (AirDrop, WhatsApp to yourself, Google Drive or Files).</li><li>On the other device, open this tab and tap <b>Open backup file</b>. The two are <b>merged</b>: anything new is added and nothing is removed or overwritten.</li><li>To make both the same, do it once in each direction.</li></ol>
  <div class="ctrl"><button class="btn pri" id="bexp">Save backup file</button><button class="btn" id="bimp">Open backup file</button><span class="small muted" id="bm"></span></div></div>
  <p class="small muted" style="text-align:center;margin:22px 0 8px">MBBS Log version ${APPV}</p>`;}
 
@@ -540,7 +541,7 @@ function vActs(){if(!vOn())return;const b=$('#vbar'),k=V.k,p=k&&S.p[k],t=today()
  <button class="ic" id="vzo" aria-label="Zoom out">−</button><button class="ic" id="vzi" aria-label="Zoom in">+</button>
  <button class="ic ${HL.on?'act':''}" id="vhl" aria-label="Highlighter" title="Highlighter"><svg viewBox="0 0 24 24"><path d="M15 4l5 5-9 9H6v-5z M4 21h8"/></svg></button>
  <button class="ic ${S.bm[mkey(V.f,V.pg)]?'act':''}" id="vbmk" aria-label="Bookmark" title="Bookmark this page"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
- <button class="ic ${WR.on?'act':''}" id="vwr" aria-label="Write with Pencil" title="Write on the page"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/></svg></button><button class="ic ${HL.pm?'act':''}" id="vpgm" aria-label="Add or hide pages" title="Add a blank or picture page, or hide this page"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM12 10v7M8.5 13.5h7"/></svg></button>${READER?'':`<button class="ic ${V.dual?'act':''}" id="vsplit" aria-label="Split screen" title="Open a second book or page beside this one"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM12 4v16"/></svg></button>`}${V.k?`<button class="ic ${$('#vnote').classList.contains('on')?'act':''} ${noteOf(V.k)?'has':''}" id="vnb" aria-label="My note" title="My note for this question"><svg viewBox="0 0 24 24"><path d="M5 4h14v12l-4 4H5zM15 20v-4h4M8 9h8M8 13h5"/></svg></button>`:''}<button class="ic ${V.two?'act':''}" id="vtwo" aria-label="Two pages side by side" title="Two pages side by side">${two}</button><button class="ic wonly" id="vfull" aria-label="${V.full?'Exit full screen':'Full screen'}" title="${V.full?'Exit full screen':'Full screen'}">${full}</button>`:'')+'<span class="sp"></span>'+
+ <button class="ic ${WR.on?'act':''}" id="vwr" aria-label="Write with Pencil" title="Write on the page"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3"/></svg></button><button class="ic ${HL.pm?'act':''}" id="vpgm" aria-label="Add or hide pages" title="Add a blank or picture page, or hide this page"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM12 10v7M8.5 13.5h7"/></svg></button>${READER?'':`<button class="ic ${V.dual?'act':''}" id="vsplit" aria-label="Split screen" title="Open a second book or page beside this one"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM12 4v16"/></svg></button>`}${V.k?`<button class="ic ${$('#vnote').classList.contains('on')?'act':''} ${noteOf(V.k)?'has':''}" id="vnb" aria-label="My note" title="My note for this question"><svg viewBox="0 0 24 24"><path d="M5 4h14v12l-4 4H5zM15 20v-4h4M8 9h8M8 13h5"/></svg></button>`:''}<button class="ic ${V.rm?'act':''}" id="vrm" aria-label="Reading colours" title="Normal / sepia / night reading">${RICON[V.rm]}</button>${V.k?`<button class="ic ${VO.k===V.k?'act':''}" id="vrec" aria-label="Voice note" title="${VO.k===V.k?'Stop recording':'Record a voice note for this question'}"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`:''}<button class="ic ${V.two?'act':''}" id="vtwo" aria-label="Two pages side by side" title="Two pages side by side">${two}</button><button class="ic wonly" id="vfull" aria-label="${V.full?'Exit full screen':'Full screen'}" title="${V.full?'Exit full screen':'Full screen'}">${full}</button>`:'')+'<span class="sp"></span>'+
  (k&&V.f?`<button class="btn sm ${sv?'':'pri'}" id="vsave">${sv?'Saved as answer':'Save this page'}</button>`:'')+
  (k?(p?(p.due&&p.due<=t?`<button class="btn sm pri" data-rv="${esc(k)}" data-ok="1">Revised</button><button class="btn sm" data-rv="${esc(k)}" data-ok="0">Forgot</button>`:`<span class="small muted">${p.m?'Mastered':'Revise '+nice(p.due)}</span>`):`<button class="btn sm" id="vmark">Mark studied</button>`):'');}
 function vSrc(){const s=$('#vsrc');
@@ -709,6 +710,8 @@ $('#vsrc').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  V.ci=+b.dataset.ci;vSrc();showPage(V.c[V.ci].f,V.c[V.ci].pg,1);});
 $('#vbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.id==='vback')closeV();
+ else if(b.id==='vrm'){V.rm=RMODES[(RMODES.indexOf(V.rm)+1)%3];localStorage.setItem('mbbsRead',V.rm);applyRead();vActs();toast(V.rm==='night'?'Night reading':V.rm==='sepia'?'Sepia reading':'Normal colours')}
+ else if(b.id==='vrec'&&V.k)recStart(V.k);
  else if(b.id==='vwr')wrMode(!WR.on);
  else if(b.id==='vpgm'){if(WR.on){WR.on=false;$('#vpage').classList.remove('wron')}HL.pm=!HL.pm;HL.menu=false;if(HL.on){HL.on=false;$('#vpage').classList.remove('hlon')}vTools();vActs()}
  else if(b.id==='vsplit')splitOn(!V.dual);
@@ -754,7 +757,7 @@ function examCard(){const ex=S.set.ex,t=today();
 
 /* ---- your own notes for each question, and a PDF of them per subject ---- */
 const noteOf=k=>(S.n[k]&&S.n[k].t)||'';
-function setNote(k,t){if(t.trim())S.n[k]={t,d:today()};else delete S.n[k];save()}
+function setNote(k,t){if(t.trim())S.n[k]={t,d:today(),ts:Date.now()};else delete S.n[k];save()}
 const chName=q=>q.own?'My questions':(CH[q.ch[0]>=0?q.ch[0]:q.ch[1]]||[0,''])[1];
 const notesFor=s=>allQ().filter(q=>q.s===s&&noteOf(q.k));
 function notesCard(){const s=ui.sub,n=notesFor(s).length,rd=ui.pdf&&ui.pdf.s===s;
@@ -933,7 +936,8 @@ async function kvKeys(pre){try{const d=await idb();return await new Promise(res=
 async function backupText(){const ink={},img={};
  for(const k of await kvKeys('ink:')){const v=await iget('kv',k).catch(()=>null);if(v&&v.st&&v.st.length)ink[k.slice(4)]=v}
  for(const k of await kvKeys('img:')){const v=await iget('kv',k).catch(()=>null);if(v&&v.b)img[k.slice(4)]={t:v.t,d:b64(v.b)}}
- return JSON.stringify({app:'mbbs-log',v:2,p:S.p,v2:S.v,c:S.c,a:S.a,hl:S.hl,bm:S.bm,n:S.n,m:S.m,bx:S.bx,set:S.set,boards:await allBoards(),ink,img})}
+ const voice={};for(const k of await kvKeys('voice:')){const v=await iget('kv',k).catch(()=>null);if(v&&v.b)voice[k.slice(6)]={t:v.t,d:b64(v.b)}}
+ return JSON.stringify({app:'mbbs-log',v:3,from:/iPad|Macintosh/.test(navigator.userAgent)?'iPad':NATIVE?'Android':'browser',at:Date.now(),p:S.p,v2:S.v,c:S.c,a:S.a,hl:S.hl,bm:S.bm,n:S.n,m:S.m,bx:S.bx,vn:S.vn,vl:S.vl,set:S.set,boards:await allBoards(),ink,img,voice})}
 async function doBackup(msgEl){const name='mbbs-log-backup-'+today()+'.json';
  try{await saveFile(name,await backupText(),'application/json');S.set.lb=today();save();if(msgEl)msgEl.textContent='Backup saved.';
   const LN=plug('LocalNotifications');if(LN){const at=new Date();at.setDate(at.getDate()+7);at.setHours(18,0,0,0);LN.cancel({notifications:[{id:3}]}).catch(()=>{}).then(()=>LN.schedule({notifications:[{id:3,title:'Back up MBBS Log',body:'It has been a week. Save a backup so your progress is safe.',schedule:{at,allowWhileIdle:true}}]})).catch(()=>{})}
@@ -942,11 +946,86 @@ async function doBackup(msgEl){const name='mbbs-log-backup-'+today()+'.json';
 function backupCard(){const has=Object.keys(S.p).length||Object.keys(S.n).length||Object.keys(S.hl).length;if(!has)return'';const lb=S.set.lb,ago=lb?dayDiff(lb,today()):null;if(lb&&ago<7)return'';
  return `<div class="card warn"><h2>Back up your progress</h2><p class="small" style="margin:0 0 10px">${lb?`Your last backup was ${ago} days ago.`:'You have never saved a backup.'} If this ${/iPad|Mac/.test(navigator.userAgent)?'iPad':'device'} is reset or the app is removed, your ticks, revisions, notes and writing would be lost. Save the file to Files, Drive or WhatsApp.</p><button class="btn pri" id="bkn">Save backup now</button></div>`}
 async function mergeBackup(o){
- Object.assign(S.n,o.n||{});
  for(const [d,m] of Object.entries(o.m||{})){const c=S.m[d]||(S.m[d]={});for(const [s,v] of Object.entries(m))c[s]=Math.max(c[s]||0,v)}
  for(const [n,x] of Object.entries(o.bx||{})){const c=BX(n);Object.assign(c.hid,x.hid||{});for(const [pg,a] of Object.entries(x.ins||{})){const cur=c.ins[pg]||(c.ins[pg]=[]);for(const it of a)if(!cur.some(y=>y.id===it.id))cur.push(it)}}
  for(const [k,v] of Object.entries(o.ink||{})){const cur=await iget('kv','ink:'+k).catch(()=>null);if(!cur||!cur.st||!cur.st.length){await iput('kv','ink:'+k,v).catch(()=>{});INKC.delete(k)}}
  for(const [k,v] of Object.entries(o.img||{})){const cur=await iget('kv','img:'+k).catch(()=>null);if(!cur)await iput('kv','img:'+k,{t:v.t,b:unb64(v.d)}).catch(()=>{})}}
+
+/* ===================== voice notes, reading colours, lecture tracker, two-device sync ===================== */
+/* ---- voice notes for a question (recorded on this device, kept in the app) ---- */
+const VO={rec:null,k:null,chunks:[],t0:0,audio:null,playing:null,queue:null,tm:null};
+const mmss=s=>Math.floor(s/60)+':'+pad(Math.round(s%60));
+function voiceRow(k){const L=S.vn[k]||[];if(!L.length)return'';
+ return `<div class="vrow">${L.map(v=>`<span class="vchip ${VO.playing===v.id?'on':''}"><button data-play="${v.id}" aria-label="Play voice note">${VO.playing===v.id?'■':'▶'} ${mmss(v.d)}</button><button data-vdel="${esc(k)}|${v.id}" aria-label="Delete voice note">✕</button></span>`).join('')}</div>`}
+const recLabel=k=>VO.k===k?`● Stop ${mmss((Date.now()-VO.t0)/1000)}`:'🎤 Voice';
+async function recStart(k){if(VO.rec){recStop();return}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){toast('Voice recording is not available on this device');return}
+ let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){toast('Allow the microphone for MBBS Log in Settings to record');return}
+ const mt=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/aac'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+ let r;try{r=new MediaRecorder(stream,mt?{mimeType:mt}:undefined)}catch(e){r=new MediaRecorder(stream)}
+ stopVoice();VO.rec=r;VO.k=k;VO.chunks=[];VO.t0=Date.now();
+ r.ondataavailable=e=>{if(e.data&&e.data.size)VO.chunks.push(e.data)};
+ r.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());clearInterval(VO.tm);const type=r.mimeType||mt||'audio/mp4',blob=new Blob(VO.chunks,{type}),d=Math.max(1,Math.round((Date.now()-VO.t0)/1000)),kk=VO.k;VO.rec=null;VO.k=null;
+  if(blob.size<800){toast('Too short — hold on a little longer');render();return}
+  const id='v'+Date.now().toString(36)+Math.random().toString(36).slice(2,4);
+  try{await iput('kv','voice:'+id,{t:type,b:await blob.arrayBuffer()});(S.vn[kk]||(S.vn[kk]=[])).push({id,d,at:Date.now()});save();toast(`Voice note saved (${mmss(d)})`)}catch(e){toast('Could not save the recording — storage is full')}
+  render();if(V.k===kk)vActs()};
+ r.start(1000);render();if(V.k===k)vActs();
+ VO.tm=setInterval(()=>{document.querySelectorAll(`[data-rec="${CSS.escape(k)}"]`).forEach(b=>b.textContent=recLabel(k));if(Date.now()-VO.t0>5*60000)recStop()},1000)}
+function recStop(){if(VO.rec&&VO.rec.state!=='inactive')VO.rec.stop()}
+function stopVoice(){if(VO.audio){try{VO.audio.pause()}catch(e){}VO.audio.onended=null}VO.audio=null;VO.playing=null}
+async function playVoice(id,next){if(VO.playing===id){stopVoice();VO.queue=null;render();return}stopVoice();
+ const v=await iget('kv','voice:'+id).catch(()=>null);if(!v){toast('Recording not found');return}
+ const url=URL.createObjectURL(new Blob([v.b],{type:v.t||'audio/mp4'})),a=new Audio(url);VO.audio=a;VO.playing=id;
+ a.onended=()=>{URL.revokeObjectURL(url);VO.audio=null;VO.playing=null;if(next)next();else render()};
+ a.play().catch(()=>{toast('Could not play this recording');VO.playing=null});render()}
+function voiceAll(s){return allQ().filter(q=>q.s===s&&(S.vn[q.k]||[]).length).flatMap(q=>S.vn[q.k].map(v=>({k:q.k,id:v.id})))}
+function playAll(s){const L=voiceAll(s);if(!L.length)return;let i=0;VO.queue=s;
+ const go=()=>{if(VO.queue!==s||i>=L.length){VO.queue=null;render();if(i>=L.length)toast('Finished all voice notes');return}const it=L[i++],q=qText(it.k);if(q)toast(`${i}/${L.length} · ${q.x.slice(0,70)}`);playVoice(it.id,go)};go()}
+function voiceCard(){const s=ui.sub,n=voiceAll(s).length;if(!n)return'';
+ return `<div class="card" style="margin-top:16px"><h2>Voice notes · ${esc(SUBJ[s])}</h2><p class="small" style="margin:0 0 10px">${n} recording${n>1?'s':''}. Listen to all of them one after another — good for travel or a walk.</p>
+ <div class="ctrl" style="margin:0">${VO.queue===s?'<button class="btn pri" id="vstop">■ Stop</button>':'<button class="btn pri" id="vall">▶ Play all</button>'}</div></div>`}
+
+/* ---- reading colours for books: normal, sepia, night ---- */
+const RMODES=['','sepia','night'];
+V.rm=RMODES.includes(localStorage.getItem('mbbsRead'))?localStorage.getItem('mbbsRead'):'';
+function applyRead(){const p=$('#vpage');RMODES.forEach(m=>m&&p.classList.toggle(m,V.rm===m))}
+applyRead();
+const RICON={'':'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+ sepia:'<svg viewBox="0 0 24 24"><path d="M4 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H4zM20 5h-4a3 3 0 0 0-3 3"/></svg>',night:'<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>'};
+
+/* ---- video lecture list per subject ---- */
+function lecCard(){const s=ui.vls??ui.sub,L=S.vl[s]||[],done=L.filter(x=>x.d).length;
+ return `<div class="card" id="lec"><h2>Video lectures</h2>
+ <div class="subs">${ORD.map(i=>{const l=S.vl[i]||[],d=l.filter(x=>x.d).length;return `<button data-vls="${i}" class="${i===s?'on':''}">${esc(SUBJ[i])}${l.length?` · ${Math.round(d/l.length*100)}%`:''}</button>`}).join('')}</div>
+ ${L.length?`<div class="small muted">${done} of ${L.length} ${esc(SUBJ[s])} lectures watched</div><div class="bar" style="margin:6px 0 10px"><i style="width:${done/L.length*100}%"></i></div>
+ <div class="lec">${L.map((x,j)=>`<div class="lrow ${x.d?'done':''}"><input type="checkbox" data-lec="${j}" ${x.d?'checked':''} aria-label="Watched"><span class="lt">${esc(x.t)}</span>${x.d?`<span class="small muted">${nice(x.d)}</span>`:''}<button class="lnk" data-lecdel="${j}" aria-label="Remove lecture">✕</button></div>`).join('')}</div>`
+ :`<p class="small" style="margin:0 0 8px">Paste your ${esc(SUBJ[s])} lecture list below, one lecture per line (copy it from Marrow, PrepLadder or your notes). Tick each one when watched — it also adds to today’s video count.</p>`}
+ <details ${L.length?'':'open'} style="margin-top:10px"><summary class="small" style="cursor:pointer">Add lectures to ${esc(SUBJ[s])}</summary><textarea id="lecadd" rows="5" placeholder="Heart failure&#10;Ischaemic heart disease&#10;Rheumatic fever…"></textarea>
+ <div class="ctrl" style="margin:6px 0 0"><button class="btn sm pri" id="lecok">Add lectures</button>${L.length?`<button class="btn sm hot" id="lecclr">Remove all ${esc(SUBJ[s])} lectures</button>`:''}</div></details></div>`}
+
+/* ---- merging a backup from your other device: nothing is lost on either side ---- */
+const pScore=p=>p?(p.m?1e4:0)+(p.rv||[]).length*10+(p.st||0):-1;
+const uniqBy=(a,f)=>{const s=new Set();return a.filter(x=>{const k=f(x);if(s.has(k))return false;s.add(k);return true})};
+async function syncMerge(o){const sum={p:0,n:0,v:0,hl:0};
+ for(const [k,p] of Object.entries(o.p||{})){const c=S.p[k];if(!c)sum.p++;if(pScore(p)>pScore(c))S.p[k]=p}
+ Object.assign(S.c,o.c||{});
+ for(const [d,a] of Object.entries(o.v2||{})){const c=S.v[d]||[];S.v[d]=Array.from({length:Math.max(c.length,a.length)},(_,i)=>Math.max(c[i]||0,a[i]||0))}
+ for(const [k,a] of Object.entries(o.a||{}))if(!S.a[k])S.a[k]={f:'',pg:a.pg,n:a.n};
+ for(const [k,a] of Object.entries(o.hl||{})){const c=S.hl[k]||[];const m=uniqBy([...c,...a],x=>JSON.stringify(x));sum.hl+=m.length-c.length;S.hl[k]=m}
+ for(const [k,b] of Object.entries(o.bm||{}))if(!S.bm[k]||(b.t||0)>(S.bm[k].t||0))S.bm[k]=b;
+ for(const [k,n] of Object.entries(o.n||{})){const c=S.n[k];if(!c){S.n[k]=n;sum.n++;continue}if(c.t===n.t)continue;
+  if(c.t.includes(n.t))continue;if(n.t.includes(c.t)){S.n[k]=n;continue}S.n[k]={t:c.t+'\n\n— from my other device —\n'+n.t,d:today(),ts:Date.now()}}
+ for(const [k,a] of Object.entries(o.vn||{})){const c=S.vn[k]||[];const m=uniqBy([...c,...a],x=>x.id);sum.v+=m.length-c.length;S.vn[k]=m}
+ for(const [s,a] of Object.entries(o.vl||{})){const c=S.vl[s]||[];for(const x of a){const y=c.find(z=>z.t===x.t);if(!y)c.push({...x});else if(!y.d&&x.d)y.d=x.d}S.vl[s]=c}
+ for(const [si,bd] of Object.entries(o.boards||{})){if(!bd||!Array.isArray(bd.pages))continue;const cur=await boardOf(+si);
+  const pages=uniqBy([...cur.pages.filter(p=>p.st.length),...bd.pages.filter(p=>p.st&&p.st.length)],p=>JSON.stringify(p.st));
+  BD.cache[+si]={pages:pages.length?pages:[{st:[],bg:'ruled'}]};await iput('kv','board:'+si,BD.cache[+si]).catch(()=>{})}
+ for(const [k,v] of Object.entries(o.ink||{})){const cur=await iget('kv','ink:'+k).catch(()=>null);const st=uniqBy([...((cur&&cur.st)||[]),...(v.st||[])],x=>JSON.stringify(x.p));await iput('kv','ink:'+k,{st}).catch(()=>{})}
+ const ink={...o.ink};delete o.ink;await mergeBackup(o);o.ink=ink;INKC.clear();
+ for(const [id,v] of Object.entries(o.voice||{})){const cur=await iget('kv','voice:'+id).catch(()=>null);if(!cur)await iput('kv','voice:'+id,{t:v.t,b:unb64(v.d)}).catch(()=>{})}
+ if(o.set){const keep={rem:S.set.rem,lb:S.set.lb,th:S.set.th};S.set={...o.set,...S.set,...keep};if(!S.set.ex&&o.set.ex)S.set.ex=o.set.ex}
+ return sum}
 
 /* ---------- events ---------- */
 const main=$('#main');
@@ -961,6 +1040,16 @@ main.addEventListener('click',async e=>{const a=e.target.closest('a[data-psub]')
  if(b.id==='nshare'&&ui.pdf){try{await shareBlob(ui.pdf.name,ui.pdf.blob)}catch(x){toast('Could not save the PDF')}return}
  if(b.dataset.bsr){openBookAt(b.dataset.bsr,+b.dataset.pg,norm(ui.bq||'').trim().split(' ').filter(Boolean));return}
  if(b.id==='bkn'){doBackup(null);return}
+ if(b.dataset.rec){recStart(b.dataset.rec);return}
+ if(b.dataset.play){VO.queue=null;playVoice(b.dataset.play);return}
+ if(b.dataset.vdel){const [k,id]=b.dataset.vdel.split('|');if(!confirm('Delete this voice note?'))return;S.vn[k]=(S.vn[k]||[]).filter(v=>v.id!==id);if(!S.vn[k].length)delete S.vn[k];if(VO.playing===id)stopVoice();idel('kv','voice:'+id);save();render();return}
+ if(b.id==='vall'){playAll(ui.sub);return}
+ if(b.id==='vstop'){VO.queue=null;stopVoice();render();return}
+ if(b.dataset.vls){ui.vls=+b.dataset.vls;render();return}
+ if(b.id==='lecok'){const s=ui.vls??ui.sub,lines=$('#lecadd').value.split('\n').map(x=>x.replace(/^\s*(\d+[.)\-:]\s*|[-•*]\s*)/,'').trim()).filter(Boolean);if(!lines.length){toast('Paste at least one lecture name');return}
+  const L=S.vl[s]||(S.vl[s]=[]);let n=0;for(const t of lines)if(!L.some(x=>x.t===t)){L.push({t,d:null});n++}save();render();toast(`${n} lecture${n===1?'':'s'} added to ${SUBJ[s]}`);return}
+ if(b.id==='lecclr'){const s=ui.vls??ui.sub;if(!confirm('Remove all '+SUBJ[s]+' lectures from the list?'))return;delete S.vl[s];save();render();return}
+ if(b.dataset.lecdel){const s=ui.vls??ui.sub,L=S.vl[s]||[];L.splice(+b.dataset.lecdel,1);save();render();return}
  if(b.id==='pomgo'||b.id==='pomp'||b.id==='pomx'){pomAct(b.id);return}
  if(b.dataset.seg){const k=b.dataset.seg,i=+b.dataset.i;ui[k]=i;ui.lim=200;if(k==='uni'){S.set.uni=i;save()}render();return}
  if(b.dataset.sub){ui.sub=+b.dataset.sub;fixTyp();ui.open.clear();ui.lim=200;ui.psub=ui.sub;render();return}
@@ -985,15 +1074,11 @@ main.addEventListener('click',async e=>{const a=e.target.closest('a[data-psub]')
 });
 $('#impf').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  try{const o=JSON.parse(await f.text());if(!o.p)throw 0;
-  Object.assign(S.p,o.p);Object.assign(S.c,o.c||{});Object.assign(S.v,o.v2||{});
-  for(const [k,a] of Object.entries(o.a||{}))if(!S.a[k])S.a[k]={f:'',pg:a.pg,n:a.n};
-  Object.assign(S.hl,o.hl||{});Object.assign(S.bm,o.bm||{});
-  for(const [si,bd] of Object.entries(o.boards||{})){if(!bd||!Array.isArray(bd.pages))continue;const cur=await boardOf(+si);const empty=cur.pages.every(p=>!p.st.length);BD.cache[+si]=empty?bd:{pages:[...cur.pages,...bd.pages]};await iput('kv','board:'+si,BD.cache[+si]).catch(()=>{})}
-  await mergeBackup(o);INKC.clear();
-  if(o.set){S.set={...S.set,...o.set,rem:S.set.rem}}save();toast('Backup loaded');render();}
- catch(x){toast('That file is not an MBBS Log backup')}});
+  const sum=await syncMerge(o);save();render();toast(`Merged with your other device: ${sum.p} new studied, ${sum.n} new notes, ${sum.v} voice notes. Nothing was removed.`);}
+ catch(x){toast(x&&x.message?'Could not load the backup: '+x.message:'That file is not an MBBS Log backup')}});
 main.addEventListener('change',e=>{const c=e.target;
  if(c.matches('input[type=checkbox][data-k]'))mark(c.dataset.k,c.checked);
+ else if(c.dataset&&c.dataset.lec!=null){const s=ui.vls??ui.sub,x=(S.vl[s]||[])[+c.dataset.lec];if(!x)return;if(c.checked){x.d=today();vid(s,1)}else{const was=x.d;x.d=null;if(was===today())vid(s,-1);else{save();render()}}}
  else if(c.id==='rt'){S.set.rt=c.value;save();if(S.set.rem)scheduleReminder(true).then(()=>render())}
  else if(c.id==='psub'){ui.psub=+c.value;render()}
  else if(c.id==='exd'){S.set.ex=c.value||null;save();render()}
@@ -1023,7 +1108,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&QS.length
  await loadState();applyTheme();
  try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist()}catch(e){}
  if(!READER&&!NATIVE&&'serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
- try{const d=await (await fetch('questions.json?v=2.3')).json();
+ try{const d=await (await fetch('questions.json?v=2.5')).json();
   SUBJ=d.subjects;ORD=d.order||SUBJ.map((_,i)=>i);CH=d.chapters;if(!ORD.includes(ui.sub))ui.sub=ORD[0];ui.psub=ui.sub;
   for(const [k,u,c,t,x,y] of d.q){const s=CH[c][0];let q=QK.get(k);if(!q){q={k,s,t,x,ch:[-1,-1],y:[[],[]]};QK.set(k,q);QS.push(q)}if(q.ch[u]<0)q.ch[u]=c;q.y[u]=y?y.split(' '):[];}
  }catch(e){$('#main').innerHTML='<div class="empty">The question bank could not load. Close and reopen the app.</div>';return}
